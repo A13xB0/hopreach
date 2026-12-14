@@ -118,6 +118,8 @@
     { value: "calibrated", label: "Calibrated" },
     { value: "precision", label: "Precision" },
     { value: "calibrated_precision", label: "Calibrated Precision" },
+    // Only when the instance runs the optional buildings tier.
+    { value: "precision_buildings", label: "Precision + buildings" },
   ];
   const CALIBRATED_MODES = new Set(["calibrated", "calibrated_precision"]);
 
@@ -441,7 +443,12 @@
     banner.style.display = "block";
   }
 
-  function addCoverageLegend(freqMHz) {
+  const LEGEND_NOTES = {
+    terrain: "Terrain-aware estimate (free-space path loss + knife-edge diffraction over real elevation data). Best server per point — not foliage/building-aware.",
+    buildings: "Terrain- and building-aware estimate: as Precision, plus OpenStreetMap buildings near the repeaters (rooftops as knife edges, rows behind them, walls). Only inside the dashed outlines of the Buildings layer — elsewhere buildings are not known and cost nothing.",
+  };
+
+  function addCoverageLegend(freqMHz, note) {
     if (S.legendControl) {
       map.removeControl(S.legendControl);
     }
@@ -467,7 +474,7 @@
           <span class="map-control-chevron">${noteCollapsed ? "▸" : "▾"}</span>
         </div>
         <div class="map-control-body${noteCollapsed ? " hidden" : ""}">
-          <div class="legend-note">Terrain-aware estimate (free-space path loss + knife-edge diffraction over real elevation data). Best server per point — not foliage/building-aware.</div>
+          <div class="legend-note">${note}</div>
         </div>
       `;
       L.DomEvent.disableClickPropagation(div);
@@ -616,7 +623,7 @@
     S.coverageLayer = L.layerGroup(S.coverageTileOverlays);
     if (coverageWasVisible) S.coverageLayer.addTo(map);
     layersControl.addOverlay(S.coverageLayer, "Estimated coverage");
-    addCoverageLegend(cm.frequency_mhz);
+    addCoverageLegend(cm.frequency_mhz, cm === S.currentMeta.coverage.precision_buildings ? LEGEND_NOTES.buildings : LEGEND_NOTES.terrain);
   }
 
   // Builds the option list from whichever meta.coverage keys are actually

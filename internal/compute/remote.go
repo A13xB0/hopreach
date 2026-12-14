@@ -83,7 +83,14 @@ const remoteProgressPollInterval = 500 * time.Millisecond
 // of just an opening 0/total and a closing total/total either side of one
 // long silent wait.
 func (e *Engine) marginsRemote(grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progressFn func(done, total int)) ([]float32, error) {
+	sel, _ := e.buildingsFor(bounds, sites, rangeKm)
+	if e.buildings != nil {
+		if err := e.remoteSupportsBuildings(); err != nil {
+			return nil, fmt.Errorf("remote GPU: %w", err)
+		}
+	}
 	job := gpujob.Job{
+		Buildings:      sel,
 		ID:             e.nextJobID(),
 		Sites:          sites,
 		Bounds:         bounds,

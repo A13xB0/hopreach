@@ -44,6 +44,7 @@ type Config struct {
 	Propagation PropagationConfig `yaml:"propagation"`
 	Coverage    CoverageConfig    `yaml:"coverage"`
 	Calibration CalibrationConfig `yaml:"calibration"`
+	Buildings   BuildingsConfig   `yaml:"buildings"`
 	GPU         GPUConfig         `yaml:"gpu"`
 	Schedule    ScheduleConfig    `yaml:"schedule"`
 	Share       ShareConfig       `yaml:"share"`
@@ -433,6 +434,13 @@ func Default() Config {
 			PrecisionRequiresGPU:           false,
 			CalibratedPrecisionRequiresGPU: false,
 		},
+		Buildings: BuildingsConfig{
+			Enabled:     false,
+			PatchKm:     3,
+			OverpassURL: "https://overpass-api.de/api/interpreter",
+			MaxAgeDays:  30,
+			RequiresGPU: true,
+		},
 		Calibration: CalibrationConfig{
 			MinLinks:          2,
 			NeedsScore:        5,
@@ -459,6 +467,26 @@ func Default() Config {
 			JobTimeoutSeconds: 1800,
 		},
 	}
+}
+
+// BuildingsConfig is the optional "Precision + buildings" tier: OSM
+// buildings around each repeater, priced into every path (see
+// internal/buildings). Off by default.
+type BuildingsConfig struct {
+	Enabled bool `yaml:"enabled"`
+	// PatchKm is how far around each repeater buildings are pulled. 3 km is
+	// the walk's rooftop aperture, so a repeater's own end of every path is
+	// fully covered; receiver points further than that from any repeater
+	// have no building data and pay nothing.
+	PatchKm float64 `yaml:"patch_km"`
+	// OverpassURL is the Overpass API endpoint the pull uses.
+	OverpassURL string `yaml:"overpass_url"`
+	// MaxAgeDays is how long a cached pull is reused before asking again.
+	MaxAgeDays float64 `yaml:"max_age_days"`
+	// RequiresGPU skips the tier when no GPU (local or remote) is available.
+	// On by default: on CPU the building walk makes a whole-region pass
+	// several times slower than Precision already is.
+	RequiresGPU bool `yaml:"requires_gpu"`
 }
 
 // EnvVar is the environment variable Load checks for the config file path

@@ -417,5 +417,6 @@ func handleGPUStatus(w http.ResponseWriter, r *http.Request) {
 		"total_bytes":      h.TotalBytes,
 		"cpu_model":        h.CPUModel,
 		"gpu_adapter":      h.GPUAdapter,
+		"features":         h.Features,
 	})
 }

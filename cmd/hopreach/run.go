@@ -479,6 +479,9 @@ func run(cfg appConfig) (err error) {
 	if m.Coverage == nil {
 		m.Coverage = &coverageOutputs{}
 	}
+	if !cfg.buildings.Enabled {
+		m.Coverage.PrecisionBuildings = nil // switched off since the last run
+	}
 	metaPath := filepath.Join(cfg.outputDir, "meta.json")
 	writeMeta := func() error {
 		return writeJSONFile(metaPath, m)
@@ -782,6 +785,19 @@ func run(cfg appConfig) (err error) {
 				recordTier("calibrated_precision", tierStart, nil)
 			} else {
 				siteGrid.Close()
+			}
+		}
+
+		if cfg.buildings.Enabled {
+			bt := buildingsTier{
+				cfg: cfg, engine: engine, prog: prog, client: httpClient, bounds: bounds, existing: m.Coverage.PrecisionBuildings,
+				writeTier: writeTier, recordTier: recordTier, assign: func(cm *coverageMeta) { m.Coverage.PrecisionBuildings = cm },
+			}
+			for _, n := range selected {
+				bt.points = append(bt.points, coverage.Point{Lat: *n.Lat, Lon: *n.Lon})
+			}
+			if err := bt.run(ctx); err != nil {
+				return err
 			}
 		}
 	}

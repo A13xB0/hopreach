@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"math"
 
+	"hopreach/internal/buildings"
 	"hopreach/internal/propagation"
 )
 
@@ -42,7 +43,18 @@ type Job struct {
 	// for any client that predates this field.
 	DemBounds      propagation.Bounds `json:"dem_bounds"`
 	DemTileURLBase string             `json:"dem_tile_url_base"`
+	// Buildings, when present, are priced into every path (see
+	// propagation.BuildingLossDB): footprints already narrowed to this job
+	// by buildings.Select, rasterised by the worker with the same code the
+	// submitter would use. Only sent to a worker whose Hello advertised
+	// FeatureBuildings — an older one would drop the field and answer
+	// terrain-only.
+	Buildings []buildings.Building `json:"buildings,omitempty"`
 }
+
+// FeatureBuildings is the Hello feature a worker advertises when it prices
+// Job.Buildings.
+const FeatureBuildings = "buildings"
 
 // KindHello/KindProgress/KindResult discriminate the JSON text-frame shapes
 // the worker sends over its one WebSocket connection to the broker: one
@@ -79,6 +91,10 @@ type Hello struct {
 	TotalBytes     uint64 `json:"total_bytes,omitempty"`
 	CPUModel       string `json:"cpu_model,omitempty"`
 	GPUAdapter     string `json:"gpu_adapter,omitempty"`
+	// Features lists optional job fields this worker honours (e.g.
+	// FeatureBuildings), so the submitter can tell an old worker from one
+	// that would silently ignore them.
+	Features []string `json:"features,omitempty"`
 }
 
 // Result is sent back by the worker once a job completes. Margins is the
@@ -115,6 +131,16 @@ func Float32ToBytesLE(v []float32) []byte {
 	b := make([]byte, len(v)*4)
 	for i, f := range v {
 		binary.LittleEndian.PutUint32(b[i*4:], math.Float32bits(f))
+	}
+	return b
+}
+
+// Uint32ToBytesLE is Float32ToBytesLE for packed integer data (the
+// building grid's index and blocks).
+func Uint32ToBytesLE(v []uint32) []byte {
+	b := make([]byte, len(v)*4)
+	for i, u := range v {
+		binary.LittleEndian.PutUint32(b[i*4:], u)
 	}
 	return b
 }
