@@ -281,20 +281,46 @@ a sample across a cell edge now and then.
 - Building tops ride the earth bulge like terrain does; MeshBench compares
   them with the straight ray.
 - A building an end point stands in is taken as its mount and not charged.
-  MeshBench nodes sit where they were placed.
+  MeshBench nodes sit where they were placed, at the height they were given;
+  here a repeater's height is fitted (above), and a receiver point is at
+  `rx_height_m`, in the street.
 - Crossings are found on the ~5 m raster rather than by exact polygon
   intersection, so a building narrower than a cell can be missed or
   widened.
 - Only ground within the patches is known. A receiver beyond them pays for
   the repeater's end of the path but nothing for its own.
 
-**What drives the result.** The repeater antenna is still
-`propagation.antenna_height_m` above ground (1 m by default, as for every
-tier), so in a town most repeaters start below their neighbours' roofs. In
-a test over Edinburgh the median building loss from a repeater at 1 m was
-36–47 dB out to 3 km. At 10 m it was 21–41 dB. The buildings map is
-therefore far smaller than Precision wherever repeaters are among houses,
-and it shows streets and open ground in line of sight.
+**Where the antennas are.** Nobody reports antenna height, and among
+buildings it decides almost everything. A single `antenna_height_m` (1 m by
+default) put most town repeaters below the next roof, and in a test over
+Edinburgh the median building loss from 1 m was 36–47 dB out to 3 km. So
+this tier places each repeater itself (`calibration.Mount`, run in
+`cmd/hopreach/buildings_mounts.go` before the pass):
+
+- **Start.** A repeater with a building within 10 m of its reported
+  position starts on that roof (at the building's height); one in the open
+  starts at `antenna_height_m`.
+- **Evidence.** With `calibration.min_links` or more observed links, the
+  height is raised in 1 m steps up to `roof_mast_m` (4 m) above the tallest
+  roof within 30 m, never above `max_mount_m` (25 m). Each step is scored
+  as calibration scores a position: every observed link pays, weighted by
+  its observation count, for each decibel it falls short of a comfortable
+  margin, with buildings priced. The lowest step that removes 90% of the
+  shortfall the top step removes wins.
+- **One-sided.** Links can only raise a repeater. A link that was never
+  heard is weak evidence (traffic need not use every route), so nothing
+  lowers one below its start.
+- **Far ends** of links sit at their own start heights, not their fitted
+  ones, so each repeater's answer rests on its own evidence and the fit
+  needs no iterating.
+
+`repeaters.geojson` carries each repeater's `mount_height_m` and
+`mount_fitted`, and the tier's note in `meta.json` gives the spread. The
+other tiers still use `antenna_height_m` for everyone. In the Edinburgh
+test (9 repeaters, all reach fetches answered), 6 were raised by their
+links, mostly to the ceiling: links heard over tens of kilometres
+are well explained from above the roofs. The two left in the open had too
+few located links to act on.
 
 **Cost.** In the Edinburgh test (3000 px, 137k buildings) the GPU pass
 took about 2 s against Precision's 0.6 s, after an 80 s first pull from

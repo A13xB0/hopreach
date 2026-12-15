@@ -440,6 +440,8 @@ func Default() Config {
 			OverpassURL: "https://overpass-api.de/api/interpreter",
 			MaxAgeDays:  30,
 			RequiresGPU: true,
+			RoofMastM:   4,
+			MaxMountM:   25,
 		},
 		Calibration: CalibrationConfig{
 			MinLinks:          2,
@@ -487,6 +489,11 @@ type BuildingsConfig struct {
 	// On by default: on CPU the building walk makes a whole-region pass
 	// several times slower than Precision already is.
 	RequiresGPU bool `yaml:"requires_gpu"`
+	// RoofMastM is how far above the tallest roof within 30 m of a repeater
+	// its observed links may raise its antenna (see calibration.Mount).
+	RoofMastM float64 `yaml:"roof_mast_m"`
+	// MaxMountM caps a repeater's antenna height above ground in this tier.
+	MaxMountM float64 `yaml:"max_mount_m"`
 }
 
 // EnvVar is the environment variable Load checks for the config file path

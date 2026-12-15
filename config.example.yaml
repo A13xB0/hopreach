@@ -264,6 +264,15 @@ buildings:
   # Skip the tier when no GPU (local or remote) is available. On CPU the
   # building walk makes the pass several times slower than Precision.
   requires_gpu: true
+  # Where each repeater's antenna is in this tier. A repeater standing in an
+  # OSM building starts on its roof (one in the open at
+  # propagation.antenna_height_m); its observed links (calibration.min_links
+  # or more, over calibration.reach_days) may then raise it, never lower it,
+  # up to roof_mast_m above the tallest roof within 30 m, and never above
+  # max_mount_m. Each repeater's result is in repeaters.geojson
+  # (mount_height_m, mount_fitted).
+  roof_mast_m: 4
+  max_mount_m: 25
 
 gpu:
   # Coverage computation can run on a GPU via WebGPU/Vulkan instead of CPU —

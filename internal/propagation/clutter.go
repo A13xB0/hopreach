@@ -158,3 +158,25 @@ func (g *ClutterGrid) GPUOrigin() (lon, merc float64) {
 	merc = math.Pi * (1 - 2*float64(g.OriginBY*ClutterBlockCells)/n)
 	return lon, merc
 }
+
+// RoofNearM is the tallest building with a cell within radiusM of (lat,
+// lon), in metres above its ground, or 0 when there is none (or no grid).
+// It answers "what could this antenna be mounted on": a reported position
+// is rarely exact to the metre, so a building just beside it counts.
+func (g *ClutterGrid) RoofNearM(lat, lon, radiusM float64) float64 {
+	if g == nil {
+		return 0
+	}
+	x, y := g.CellXY(lat, lon)
+	r := radiusM / clutterStepM(lat)
+	best := 0.0
+	for dy := -math.Ceil(r); dy <= math.Ceil(r); dy++ {
+		for dx := -math.Ceil(r); dx <= math.Ceil(r); dx++ {
+			if dx*dx+dy*dy > (r+0.5)*(r+0.5) {
+				continue
+			}
+			best = math.Max(best, cellHeight(g.cell(x+dx, y+dy)))
+		}
+	}
+	return best
+}
