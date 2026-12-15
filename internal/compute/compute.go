@@ -17,6 +17,7 @@ import (
 	"log"
 	"sync"
 
+	"hopreach/internal/buildings"
 	"hopreach/internal/demgrid"
 	"hopreach/internal/gpucompute"
 	"hopreach/internal/progress"
@@ -50,6 +51,9 @@ type Engine struct {
 	// MarginsChunked — see SetChunkBudgetBytes. Zero (the default) means
 	// "use the built-in default".
 	chunkBudgetBytes float64
+
+	// buildings, if set, are priced on every pass (see buildings.go).
+	buildings []buildings.Building
 }
 
 // New returns an unconfigured Engine. Call Setup (and optionally SetRemote,
@@ -154,6 +158,7 @@ func (e *Engine) LocalAdapterID() string {
 // was forced via Setup (local GPU only; a forced-GPU config doesn't apply
 // to the optional remote path).
 func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progressFn func(done, total int)) []float32 {
+	_, cg := e.buildingsFor(bounds, sites, rangeKm)
 	if e.localBE != nil {
 		// The elevation grid is uploaded in row-chunks, so WebGPU's ~2GB
 		// single-buffer ceiling isn't a reason to avoid the GPU by itself —
@@ -173,7 +178,7 @@ func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds pr
 			if progressFn != nil {
 				progressFn(0, imageHeight)
 			}
-			margins, err := gpucompute.ComputeMargins(e.localBE, grid, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn)
+			margins, err := gpucompute.ComputeMarginsWithClutter(e.localBE, grid, cg, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn)
 			if err == nil {
 				if progressFn != nil {
 					progressFn(imageHeight, imageHeight)
@@ -202,5 +207,5 @@ func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds pr
 	}
 
 	e.reportBackend("cpu")
-	return propagation.ComputeMarginsCPU(grid, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn)
+	return propagation.ComputeMarginsCPUWithClutter(grid, cg, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn)
 }

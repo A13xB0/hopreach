@@ -98,7 +98,13 @@ type gpuParams struct {
 	// ElevRowsPerChunk, at local row r % ElevRowsPerChunk within that
 	// chunk's buffer.
 	ElevRowsPerChunk uint32
-	_pad0            uint32
+	// Clutter*: the building grid (see buildings.go). ClutterEnabled 0
+	// means the pass has no buildings and the walk is skipped.
+	ClutterEnabled    uint32
+	ClutterBlocksWide uint32
+	ClutterBlocksHigh uint32
+	ClutterOriginLon  float32
+	ClutterOriginMerc float32
 }
 
 // gpuSite mirrors the WGSL Site struct (16 bytes, natural array stride).
@@ -163,7 +169,7 @@ func Init() (*Backend, error) {
 
 	shader, err := device.CreateShaderModule(&wgpu.ShaderModuleDescriptor{
 		Label:          "coverage-margins",
-		WGSLDescriptor: &wgpu.ShaderModuleWGSLDescriptor{Code: marginsShaderWGSL},
+		WGSLDescriptor: &wgpu.ShaderModuleWGSLDescriptor{Code: marginsShaderWGSL + buildingsShaderWGSL},
 	})
 	if err != nil {
 		device.Release()
@@ -174,7 +180,7 @@ func Init() (*Backend, error) {
 	// Binding layout: 0 = params, 1..maxElevChunks = elevation grid chunks
 	// (see the "Elevation grid, chunked" comment on ComputeMargins),
 	// elevSitesBinding = sites, elevOutputBinding = output margins.
-	bglEntries := make([]wgpu.BindGroupLayoutEntry, 0, maxElevChunks+3)
+	bglEntries := make([]wgpu.BindGroupLayoutEntry, 0, maxElevChunks+5)
 	bglEntries = append(bglEntries, wgpu.BindGroupLayoutEntry{Binding: 0, Visibility: wgpu.ShaderStage_Compute, Buffer: wgpu.BufferBindingLayout{Type: wgpu.BufferBindingType_ReadOnlyStorage}})
 	for i := 0; i < maxElevChunks; i++ {
 		bglEntries = append(bglEntries, wgpu.BindGroupLayoutEntry{Binding: uint32(1 + i), Visibility: wgpu.ShaderStage_Compute, Buffer: wgpu.BufferBindingLayout{Type: wgpu.BufferBindingType_ReadOnlyStorage}})
@@ -182,6 +188,8 @@ func Init() (*Backend, error) {
 	bglEntries = append(bglEntries,
 		wgpu.BindGroupLayoutEntry{Binding: elevSitesBinding, Visibility: wgpu.ShaderStage_Compute, Buffer: wgpu.BufferBindingLayout{Type: wgpu.BufferBindingType_ReadOnlyStorage}},
 		wgpu.BindGroupLayoutEntry{Binding: elevOutputBinding, Visibility: wgpu.ShaderStage_Compute, Buffer: wgpu.BufferBindingLayout{Type: wgpu.BufferBindingType_Storage}},
+		wgpu.BindGroupLayoutEntry{Binding: clutterIndexBinding, Visibility: wgpu.ShaderStage_Compute, Buffer: wgpu.BufferBindingLayout{Type: wgpu.BufferBindingType_ReadOnlyStorage}},
+		wgpu.BindGroupLayoutEntry{Binding: clutterBlocksBinding, Visibility: wgpu.ShaderStage_Compute, Buffer: wgpu.BufferBindingLayout{Type: wgpu.BufferBindingType_ReadOnlyStorage}},
 	)
 	bgLayout, err := device.CreateBindGroupLayout(&wgpu.BindGroupLayoutDescriptor{
 		Label:   "coverage-bgl",
@@ -299,7 +307,7 @@ func Verify(be *Backend) error {
 	if mismatches > 0 {
 		return fmt.Errorf("%d/%d pixels diverge by more than %.2fdB", mismatches, len(cpu), toleranceDB)
 	}
-	return nil
+	return verifyBuildings(be, grid, sites, bounds, rangeKm, p)
 }
 
 // MaxElevChunks/ElevChunkBudgetBytes exported so the root package's
@@ -377,6 +385,12 @@ func dispatchPixelBudget(numSites int) int {
 // across up to MaxElevChunks buffer bindings (see the Backend.maxBufferSize
 // comment) — never trust its output without having first run Verify on be.
 func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progress func(done, total int)) ([]float32, error) {
+	return ComputeMarginsWithClutter(be, grid, nil, sites, bounds, imageWidth, imageHeight, rangeKm, p, progress)
+}
+
+// ComputeMarginsWithClutter is ComputeMargins with buildings priced from cg
+// (nil for none), as propagation.ComputeMarginsCPUWithClutter does on CPU.
+func ComputeMarginsWithClutter(be *Backend, grid *demgrid.Grid, cg *propagation.ClutterGrid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progress func(done, total int)) ([]float32, error) {
 	baseParams := gpuParams{
 		Zoom: float32(grid.Zoom), MinTileX: float32(grid.MinTileX), MinTileY: float32(grid.MinTileY),
 		GridWidth: uint32(grid.Width), GridHeight: uint32(grid.Height),
@@ -462,6 +476,13 @@ func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, b
 	}()
 	baseParams.ElevRowsPerChunk = uint32(rowsPerChunk)
 
+	clutterIndexBuf, clutterBlocksBuf, clutterIndexSize, clutterBlocksSize, err := clutterBuffers(be, cg, &baseParams)
+	if err != nil {
+		return nil, err
+	}
+	defer clutterIndexBuf.Release()
+	defer clutterBlocksBuf.Release()
+
 	sitesBuf, err := be.device.CreateBufferInit(&wgpu.BufferInitDescriptor{
 		Label: "sites", Contents: sitesToBytes(gpuSites), Usage: wgpu.BufferUsage_Storage | wgpu.BufferUsage_CopyDst,
 	})
@@ -485,7 +506,11 @@ func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, b
 	// always correct, even if that single row alone exceeds the pixel
 	// budget — a giant single-row dispatch is still far cheaper than the
 	// entire raster in one go.
-	chunkRows := dispatchPixelBudget(len(sites)) / imageWidth
+	pixelBudget := dispatchPixelBudget(len(sites))
+	if baseParams.ClutterEnabled != 0 {
+		pixelBudget /= buildingCostFactor
+	}
+	chunkRows := pixelBudget / imageWidth
 	if chunkRows < 1 {
 		chunkRows = 1
 	}
@@ -506,7 +531,7 @@ func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, b
 	}
 	defer readBuf.Release()
 
-	bgEntries := make([]wgpu.BindGroupEntry, 0, maxElevChunks+3)
+	bgEntries := make([]wgpu.BindGroupEntry, 0, maxElevChunks+5)
 	bgEntries = append(bgEntries, wgpu.BindGroupEntry{Binding: 0, Buffer: paramsBuf, Size: paramsBufSize})
 	for i := 0; i < maxElevChunks; i++ {
 		bgEntries = append(bgEntries, wgpu.BindGroupEntry{Binding: uint32(1 + i), Buffer: elevBufs[i], Size: elevBufSizes[i]})
@@ -514,6 +539,8 @@ func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, b
 	bgEntries = append(bgEntries,
 		wgpu.BindGroupEntry{Binding: elevSitesBinding, Buffer: sitesBuf, Size: uint64(len(gpuSites) * 16)},
 		wgpu.BindGroupEntry{Binding: elevOutputBinding, Buffer: outBuf, Size: chunkOutSize},
+		wgpu.BindGroupEntry{Binding: clutterIndexBinding, Buffer: clutterIndexBuf, Size: clutterIndexSize},
+		wgpu.BindGroupEntry{Binding: clutterBlocksBinding, Buffer: clutterBlocksBuf, Size: clutterBlocksSize},
 	)
 	bindGroup, err := be.device.CreateBindGroup(&wgpu.BindGroupDescriptor{
 		Label:   "coverage-bg",
@@ -674,7 +701,7 @@ func structToBytes(p gpuParams) []byte {
 	vals := []float32{
 		p.Zoom, p.MinTileX, p.MinTileY,
 	}
-	b := make([]byte, 0, 96)
+	b := make([]byte, 0, 112)
 	for _, v := range vals {
 		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(v))
 	}
@@ -693,7 +720,11 @@ func structToBytes(p gpuParams) []byte {
 	b = binary.LittleEndian.AppendUint32(b, p.RowOffset)
 	b = binary.LittleEndian.AppendUint32(b, p.RowCount)
 	b = binary.LittleEndian.AppendUint32(b, p.ElevRowsPerChunk)
-	b = binary.LittleEndian.AppendUint32(b, p._pad0)
+	b = binary.LittleEndian.AppendUint32(b, p.ClutterEnabled)
+	b = binary.LittleEndian.AppendUint32(b, p.ClutterBlocksWide)
+	b = binary.LittleEndian.AppendUint32(b, p.ClutterBlocksHigh)
+	b = binary.LittleEndian.AppendUint32(b, math.Float32bits(p.ClutterOriginLon))
+	b = binary.LittleEndian.AppendUint32(b, math.Float32bits(p.ClutterOriginMerc))
 	return b
 }
 
@@ -722,6 +753,11 @@ struct Params {
 	row_offset: u32,
 	row_count: u32,
 	elev_rows_per_chunk: u32,
+	clutter_enabled: u32,
+	clutter_blocks_wide: u32,
+	clutter_blocks_high: u32,
+	clutter_origin_lon: f32,
+	clutter_origin_merc: f32,
 };
 
 struct Site {
@@ -896,6 +932,7 @@ fn path_margin(tx_lat: f32, tx_lon: f32, tx_height_m: f32, rx_lat: f32, rx_lon: 
 	if (max_v > -0.78) {
 		loss = loss + knife_edge_diffraction_db(max_v);
 	}
+	loss = loss + building_loss_db(PathCtx(tx_lat, tx_lon, tx_height_m, rx_lat, rx_lon, rx_height_asl, distance_m));
 
 	let received = params.tx_power_dbm + params.tx_antenna_gain_db + params.rx_antenna_gain_db - loss;
 	return received - params.rx_sensitivity_db - params.fade_margin_db;

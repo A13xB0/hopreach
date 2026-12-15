@@ -46,6 +46,9 @@ type appConfig struct {
 
 	propagation propagation.Params
 
+	// buildings configures the optional buildings tier (buildings_tier.go).
+	buildings yconfig.BuildingsConfig
+
 	coverageImageWidth           int
 	coveragePrecisionWidth       int
 	coveragePrecisionDemZoom     int
@@ -148,6 +151,8 @@ func toAppConfig(yc yconfig.Config) appConfig {
 			MaxRangeKm:      yc.Propagation.MaxRangeKm,
 			MarginGreenDB:   yc.Propagation.MarginGreenDB,
 		},
+
+		buildings: yc.Buildings,
 
 		coverageImageWidth:             yc.Coverage.ImageWidth,
 		coveragePrecisionWidth:         yc.Coverage.PrecisionWidth,

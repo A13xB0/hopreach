@@ -22,6 +22,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"hopreach/internal/buildings"
 	"hopreach/internal/demgrid"
 	"hopreach/internal/gpucompute"
 	"hopreach/internal/gpujob"
@@ -70,7 +71,7 @@ const helloInterval = 2 * time.Minute
 // can't be determined (non-Linux, etc.) is just left at its zero value —
 // callers already treat 0/"" as "unknown" rather than a real value.
 func buildHello(be *gpucompute.Backend) gpujob.Hello {
-	h := gpujob.Hello{Kind: gpujob.KindHello, GPUAdapter: be.AdapterID}
+	h := gpujob.Hello{Kind: gpujob.KindHello, GPUAdapter: be.AdapterID, Features: []string{gpujob.FeatureBuildings}}
 	if v, err := sysinfo.AvailableMemoryBytes(); err == nil {
 		h.AvailableBytes = v
 	} else {
@@ -116,8 +117,11 @@ func processJob(be *gpucompute.Backend, mu *sync.Mutex, cacheDir string, httpCli
 	}
 	defer grid.Close()
 
+	// The submitter already narrowed the buildings to this job; rasterising
+	// them here with the same code keeps both sides on the same grid.
+	cg := buildings.Rasterise(job.Buildings, demBounds)
 	var lastSent time.Time
-	out, err := gpucompute.ComputeMargins(be, grid, job.Sites, job.Bounds, job.ImageWidth, job.ImageHeight, job.RangeKm, job.Propagation, func(done, total int) {
+	out, err := gpucompute.ComputeMarginsWithClutter(be, grid, cg, job.Sites, job.Bounds, job.ImageWidth, job.ImageHeight, job.RangeKm, job.Propagation, func(done, total int) {
 		now := time.Now()
 		if done < total && now.Sub(lastSent) < progressSendInterval {
 			return

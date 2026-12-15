@@ -210,6 +210,8 @@ line up with what's actually been heard:
 
 ## Map detail: four coverage images, one dropdown
 
+(A fifth, Precision + buildings, is added when `buildings.enabled` is on; see [Buildings](#buildings-optional).)
+
 The map shows a **Map detail** dropdown (below the scope-filter checkboxes)
 with four options, each pairing a repeater position set with a raster
 resolution:
@@ -241,6 +243,91 @@ sight, companion pin, personal adjustments) all use whichever positions are
 currently selected. A repeater's popup shows a "Calibration" row whenever it
 was scored, with the offset distance and before/after score, so the
 correction is always inspectable, never silent.
+
+## Buildings (optional)
+
+`buildings.enabled: true` adds a fifth Map detail option, **Precision +
+buildings**, and a **Buildings (OSM)** overlay. The other four tiers never
+see buildings, so turning it on changes nothing anyone already relies on.
+
+**Data.** OpenStreetMap building ways from Overpass, pulled in patches
+`buildings.patch_km` (default 3 km) around each repeater, merged where they
+overlap, ten patches a request, one request at a time, cached for
+`max_age_days` (`internal/buildings`). Height is the `height` tag, else
+`building:levels` × 3 m, else 6 m; material comes from the
+`building:material` tags, then the building type, then brick. In UK data
+most buildings carry neither, so most are 6 m brick: `meta.json`'s note for
+the tier gives the split for the run.
+
+**Model** (`propagation.BuildingLossDB`, ported from MeshBench's
+`internal/rf/environ`). Along each path, buildings within 3 km of either end
+(and any 20 m or taller, anywhere) are crossed with the ray between the two
+antennas. The leading rooftop is priced as an ITU-R P.526 knife edge, the
+rows behind it add 18 log10(N) (each weighted by how far past grazing it
+is), and the walls (2 × the material's loss plus 0.5 dB/m of interior) are
+combined in power with that as the route through rather than over.
+
+**Raster.** Buildings are burned into a sparse grid of ~5 m cells (Web
+Mercator zoom 22, 64 × 64 blocks, 16 bits a cell for height, material and a
+label that tells neighbouring buildings apart). The walk steps cell by cell
+through the two 3 km apertures and in 32-cell strides through the middle,
+looking closer only in blocks that hold a tall building. The same walk runs
+on the CPU and in the WGSL shader; `gpucompute.Verify` checks the two
+against each other on a synthetic town before the GPU is trusted, by
+distribution rather than per pixel, because float32 position rounding moves
+a sample across a cell edge now and then.
+
+**Where it differs from MeshBench.**
+- Building tops ride the earth bulge like terrain does; MeshBench compares
+  them with the straight ray.
+- A building an end point stands in is taken as its mount and not charged.
+  MeshBench nodes sit where they were placed, at the height they were given;
+  here a repeater's height is fitted (above), and a receiver point is at
+  `rx_height_m`, in the street.
+- Crossings are found on the ~5 m raster rather than by exact polygon
+  intersection, so a building narrower than a cell can be missed or
+  widened.
+- Only ground within the patches is known. A receiver beyond them pays for
+  the repeater's end of the path but nothing for its own.
+
+**Where the antennas are.** Nobody reports antenna height, and among
+buildings it decides almost everything. A single `antenna_height_m` (1 m by
+default) put most town repeaters below the next roof, and in a test over
+Edinburgh the median building loss from 1 m was 36–47 dB out to 3 km. So
+this tier places each repeater itself (`calibration.Mount`, run in
+`cmd/hopreach/buildings_mounts.go` before the pass):
+
+- **Start.** A repeater with a building within 10 m of its reported
+  position starts on that roof (at the building's height); one in the open
+  starts at `antenna_height_m`.
+- **Evidence.** With `calibration.min_links` or more observed links, the
+  height is raised in 1 m steps up to `roof_mast_m` (4 m) above the tallest
+  roof within 30 m, never above `max_mount_m` (25 m). Each step is scored
+  as calibration scores a position: every observed link pays, weighted by
+  its observation count, for each decibel it falls short of a comfortable
+  margin, with buildings priced. The lowest step that removes 90% of the
+  shortfall the top step removes wins.
+- **One-sided.** Links can only raise a repeater. A link that was never
+  heard is weak evidence (traffic need not use every route), so nothing
+  lowers one below its start.
+- **Far ends** of links sit at their own start heights, not their fitted
+  ones, so each repeater's answer rests on its own evidence and the fit
+  needs no iterating.
+
+`repeaters.geojson` carries each repeater's `mount_height_m` and
+`mount_fitted`, and the tier's note in `meta.json` gives the spread. The
+other tiers still use `antenna_height_m` for everyone. In the Edinburgh
+test (9 repeaters, all reach fetches answered), 6 were raised by their
+links, mostly to the ceiling: links heard over tens of kilometres
+are well explained from above the roofs. The two left in the open had too
+few located links to act on.
+
+**Cost.** In the Edinburgh test (3000 px, 137k buildings) the GPU pass
+took about 2 s against Precision's 0.6 s, after an 80 s first pull from
+Overpass. CPU is far slower, hence `requires_gpu: true` by default. Remote GPU workers advertise a
+`buildings` feature; a worker without it is not sent the tier. The browser
+planning tools (line of sight, add-repeater prediction) remain
+terrain-only.
 
 ## GPU-accelerated coverage compute (optional)
 

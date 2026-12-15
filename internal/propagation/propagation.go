@@ -6,8 +6,10 @@
 // correction). This is the same class of model used by common ham-radio
 // coverage tools (ITU-R P.526's single-knife-edge method), not a full
 // multi-edge (Bullington) or statistical (Longley-Rice) model — a single
-// dominant obstruction is assumed per path. It does not model foliage or
-// buildings.
+// dominant obstruction is assumed per path. It does not model foliage.
+// Buildings are optional: given a ClutterGrid, a path also pays what the
+// buildings along it cost (see buildings.go); without one it pays nothing
+// for them.
 //
 // Extracted into its own package (rather than living in the root binary's
 // package main, where it originated) so cmd/gpuworker — a separate binary
@@ -113,6 +115,12 @@ func KnifeEdgeDiffractionDB(v float64) float64 {
 // covered). distanceKm is passed in since callers already compute it for
 // the range cutoff.
 func PathMargin(grid Grid, p Params, txLat, txLon, txHeightM, rxLat, rxLon, distanceKm float64) float64 {
+	return PathMarginWithClutter(grid, nil, p, txLat, txLon, txHeightM, rxLat, rxLon, distanceKm)
+}
+
+// PathMarginWithClutter is PathMargin plus what the buildings in cg cost the
+// path. A nil cg gives exactly PathMargin's answer.
+func PathMarginWithClutter(grid Grid, cg *ClutterGrid, p Params, txLat, txLon, txHeightM, rxLat, rxLon, distanceKm float64) float64 {
 	rxGroundM := grid.At(rxLat, rxLon)
 	rxHeightASL := rxGroundM + p.RxHeightM
 
@@ -153,12 +161,13 @@ func PathMargin(grid Grid, p Params, txLat, txLon, txHeightM, rxLat, rxLon, dist
 	if maxV > -0.78 {
 		loss += KnifeEdgeDiffractionDB(maxV)
 	}
+	loss += BuildingLossDB(cg, grid, p.FrequencyMHz, txLat, txLon, txHeightM, rxLat, rxLon, rxHeightASL, distanceM)
 
 	received := p.TxPowerDBm + p.TxAntennaGainDB + p.RxAntennaGainDB - loss
 	return received - p.RxSensitivityDB - p.FadeMarginDB
 }
 
-func marginsRow(margins []float32, py, imageWidth, imageHeight int, bounds Bounds, grid Grid, sites []Site, rangeKm float64, p Params) {
+func marginsRow(margins []float32, py, imageWidth, imageHeight int, bounds Bounds, grid Grid, cg *ClutterGrid, sites []Site, rangeKm float64, p Params) {
 	lat := bounds.North - (float64(py)+0.5)/float64(imageHeight)*(bounds.North-bounds.South)
 	rowOffset := py * imageWidth
 	for px := 0; px < imageWidth; px++ {
@@ -170,7 +179,7 @@ func marginsRow(margins []float32, py, imageWidth, imageHeight int, bounds Bound
 			if d > rangeKm || d < 0.01 {
 				continue
 			}
-			m := PathMargin(grid, p, s.Lat, s.Lon, s.TxHeightM, lat, lon, d)
+			m := PathMarginWithClutter(grid, cg, p, s.Lat, s.Lon, s.TxHeightM, lat, lon, d)
 			if m > bestMargin {
 				bestMargin = m
 			}
@@ -189,6 +198,12 @@ func marginsRow(margins []float32, py, imageWidth, imageHeight int, bounds Bound
 // correct, parallelized across CPU cores since it's also the real fallback
 // whenever no GPU is available at all.
 func ComputeMarginsCPU(grid Grid, sites []Site, bounds Bounds, imageWidth, imageHeight int, rangeKm float64, p Params, progress func(done, total int)) []float32 {
+	return ComputeMarginsCPUWithClutter(grid, nil, sites, bounds, imageWidth, imageHeight, rangeKm, p, progress)
+}
+
+// ComputeMarginsCPUWithClutter is ComputeMarginsCPU with buildings priced
+// from cg (nil for none) — the reference the GPU's building walk is held to.
+func ComputeMarginsCPUWithClutter(grid Grid, cg *ClutterGrid, sites []Site, bounds Bounds, imageWidth, imageHeight int, rangeKm float64, p Params, progress func(done, total int)) []float32 {
 	margins := make([]float32, imageWidth*imageHeight)
 
 	rows := make(chan int, imageHeight)
@@ -209,7 +224,7 @@ func ComputeMarginsCPU(grid Grid, sites []Site, bounds Bounds, imageWidth, image
 		go func() {
 			defer wg.Done()
 			for py := range rows {
-				marginsRow(margins, py, imageWidth, imageHeight, bounds, grid, sites, rangeKm, p)
+				marginsRow(margins, py, imageWidth, imageHeight, bounds, grid, cg, sites, rangeKm, p)
 				mu.Lock()
 				done++
 				if progress != nil {
