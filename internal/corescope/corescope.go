@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"sync"
+	"time"
 )
 
 // pageLimit is the page size used when paginating GET /api/nodes.
@@ -106,26 +108,73 @@ func (c *Client) FetchRepeaters(ctx context.Context) ([]Node, error) {
 }
 
 // FetchReach fetches one node's observed reach data for the given lookback
-// window (days).
+// window (days). CoreScope sheds load with 429 while it is busy computing
+// reach for other nodes; that is retried after a pause (Retry-After when
+// given) rather than read as "no links", which is what starved calibration
+// of nearly all its evidence when a run asked for every repeater at once.
 func (c *Client) FetchReach(ctx context.Context, pubkey string, days int) ([]ReachLink, error) {
 	url := fmt.Sprintf("%s/api/nodes/%s/reach?days=%d", c.BaseURL, pubkey, days)
+	for attempt := 0; ; attempt++ {
+		links, wait, err := c.fetchReachOnce(ctx, url, reachBackoff<<attempt)
+		if wait == 0 || attempt >= reachRetries {
+			return links, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+// reachRetries is how many times a 429 is retried, after reachBackoff,
+// doubling, unless the server says how long to wait.
+const reachRetries = 5
+
+var reachBackoff = 5 * time.Second
+
+// reachTimeout is the least time a reach request is given. Reach is
+// CoreScope's slow path (14-26 s a node, one at a time, in December 2026),
+// past the 30 s request timeout as soon as two are computing at once.
+const reachTimeout = 2 * time.Minute
+
+// fetchReachOnce is one request. wait is non-zero when the server asked
+// for a pause (429) and the request should be tried again: its Retry-After
+// in seconds when it sent one, else backoff.
+func (c *Client) fetchReachOnce(ctx context.Context, url string, backoff time.Duration) (links []ReachLink, wait time.Duration, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, fmt.Errorf("corescope: building request for %s: %w", url, err)
+		return nil, 0, fmt.Errorf("corescope: building request for %s: %w", url, err)
 	}
-	resp, err := c.HTTP.Do(req)
+	hc := http.DefaultClient
+	if c.HTTP != nil {
+		hc = c.HTTP
+	}
+	if hc.Timeout != 0 && hc.Timeout < reachTimeout {
+		slow := *hc
+		slow.Timeout = reachTimeout
+		hc = &slow
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		wait = backoff
+		if secs, perr := strconv.Atoi(resp.Header.Get("Retry-After")); perr == nil && secs > 0 {
+			wait = time.Duration(secs) * time.Second
+		}
+		return nil, wait, fmt.Errorf("status %d", resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", resp.StatusCode)
+		return nil, 0, fmt.Errorf("status %d", resp.StatusCode)
 	}
 	var parsed reachResponse
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return parsed.Links, nil
+	return parsed.Links, 0, nil
 }
 
 // FetchAllReach fetches reach data for every node concurrently, keyed by
