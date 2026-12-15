@@ -9,8 +9,10 @@ import (
 // reachWorkers bounds the fan-out. Reach is one request per node and a real
 // mesh has hundreds, so this is the difference between a pipeline run taking
 // seconds and taking minutes — but it is someone else's server, so the number
-// stays modest.
-const reachWorkers = 12
+// stays modest. At 12, CoreScope answered 425 of 432 requests in a run with
+// 429: reach is its slow path, 14-26 s a node. Backends retry those, and
+// asking two at a time keeps them rare (216 repeaters: about half an hour).
+const reachWorkers = 2
 
 // FetchAllReach fetches observed links for every node, concurrently.
 //
