@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
+	"time"
 )
 
 // pageLimit is the page size used when paginating GET /api/nodes.
@@ -105,6 +108,33 @@ func (c *Client) FetchRepeaters(ctx context.Context) ([]Node, error) {
 	return nodes, nil
 }
 
+// StatusError is a non-200 answer. Its text stays "status N", as before.
+// CoreScope sheds uncached reach reports it has no reader for with 429 and a
+// Retry-After, so RetryAfter tells a caller when asking again is worth it.
+type StatusError struct {
+	Code  int
+	After time.Duration
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("status %d", e.Code) }
+
+// RetryAfter reports how long to wait before asking again, and whether the
+// answer is one worth retrying at all (429 or 503).
+func (e *StatusError) RetryAfter() (time.Duration, bool) {
+	if e.Code != http.StatusTooManyRequests && e.Code != http.StatusServiceUnavailable {
+		return 0, false
+	}
+	return e.After, true
+}
+
+func newStatusError(resp *http.Response) *StatusError {
+	e := &StatusError{Code: resp.StatusCode}
+	if secs, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After"))); err == nil && secs > 0 {
+		e.After = time.Duration(secs) * time.Second
+	}
+	return e
+}
+
 // FetchReach fetches one node's observed reach data for the given lookback
 // window (days).
 func (c *Client) FetchReach(ctx context.Context, pubkey string, days int) ([]ReachLink, error) {
@@ -119,7 +149,7 @@ func (c *Client) FetchReach(ctx context.Context, pubkey string, days int) ([]Rea
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", resp.StatusCode)
+		return nil, newStatusError(resp)
 	}
 	var parsed reachResponse
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
