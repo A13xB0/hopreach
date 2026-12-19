@@ -4,7 +4,7 @@
 # COVERAGE_GPU_MODE) links against wgpu-native's prebuilt static libs, which
 # target glibc. The runtime stage below has to follow suit for the same
 # reason.
-FROM golang:1.23-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 # VERSION is passed by .github/workflows/release.yml as the git tag that
 # triggered this build (e.g. v0.1.8) — "dev" (buildinfo's own default,
 # unmistakable in the UI/analytics page) if built some other way, e.g.
@@ -26,7 +26,7 @@ RUN CGO_ENABLED=1 go build -ldflags "-X hopreach/internal/buildinfo.Version=${VE
 # drifting JS copy. wasm_exec.js (Go's own runtime shim) is copied from
 # this same build stage so it's always paired with the Go version that
 # actually compiled the module.
-FROM golang:1.23-bookworm AS wasmbuild
+FROM golang:1.27.5-bookworm AS wasmbuild
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

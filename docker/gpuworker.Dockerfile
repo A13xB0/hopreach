@@ -6,7 +6,7 @@
 # Same glibc + CGO story as the main Dockerfile: gpucompute links against
 # wgpu-native's prebuilt static libs, which target glibc, so both build and
 # runtime stages have to follow suit.
-FROM golang:1.23-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 # VERSION is passed by .github/workflows/release.yml as the git tag that
 # triggered this build — see the main Dockerfile's own ARG VERSION comment.
 ARG VERSION=dev
