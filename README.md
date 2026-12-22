@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://scotmesh-coverage.mm7roq.compute.oarc.uk"><b>Live demo — ScotMesh Repeater Coverage</b></a>
+  <a href="https://coverage.scotmesh.net"><b>Live demo — ScotMesh Repeater Coverage</b></a>
   &nbsp;·&nbsp;
   <a href="docs/TECHNICAL.md">Technical reference</a>
   &nbsp;·&nbsp;
