@@ -350,6 +350,7 @@ func run(cfg appConfig) (err error) {
 	var calibratedSites []propagation.Site
 	var calResults []calibration.Result
 	var grid *demgrid.Grid
+	var bt *buildingsTier
 	demBounds := demgrid.Bounds{South: bounds.South, North: bounds.North, West: bounds.West, East: bounds.East}
 
 	if haveBounds {
@@ -395,6 +396,22 @@ func run(cfg appConfig) (err error) {
 				TxHeightM: cr.GroundM + cfg.propagation.AntennaHeightM,
 			}
 		}
+
+		// The buildings tier fits each repeater's antenna height to the same
+		// observed links, against this regional terrain, so it is prepared
+		// here while both are at hand (see buildings_mounts.go).
+		if cfg.buildings.Enabled {
+			bt = &buildingsTier{cfg: cfg, engine: engine, prog: prog, client: httpClient, bounds: bounds}
+			if prev := previousCoverage(cfg.outputDir); prev != nil {
+				bt.existing = prev.PrecisionBuildings
+			}
+			reach := make([][]meshsource.ReachLink, len(selected))
+			for i, n := range selected {
+				bt.points = append(bt.points, coverage.Point{Lat: *n.Lat, Lon: *n.Lon})
+				reach[i] = reachByPubkey[n.PublicKey]
+			}
+			bt.prepare(ctx, grid, reach)
+		}
 	} else {
 		sites = make([]propagation.Site, len(selected))
 	}
@@ -432,6 +449,9 @@ func run(cfg appConfig) (err error) {
 	}
 
 	features := buildFeatures(selected, sites, calResults, observedScopes, observedUnscopedCounts, scopesAvailable, cfg)
+	if bt != nil {
+		addMountProps(features, bt.mounts)
+	}
 	fc := featureCollection{Type: "FeatureCollection", Features: features}
 
 	counts := map[string]int{"active": 0, "degraded": 0, "silent": 0}
@@ -478,6 +498,9 @@ func run(cfg appConfig) (err error) {
 	// standard tier's gate, crash-looping the container's initial fetch).
 	if m.Coverage == nil {
 		m.Coverage = &coverageOutputs{}
+	}
+	if !cfg.buildings.Enabled {
+		m.Coverage.PrecisionBuildings = nil // switched off since the last run
 	}
 	metaPath := filepath.Join(cfg.outputDir, "meta.json")
 	writeMeta := func() error {
@@ -782,6 +805,14 @@ func run(cfg appConfig) (err error) {
 				recordTier("calibrated_precision", tierStart, nil)
 			} else {
 				siteGrid.Close()
+			}
+		}
+
+		if bt != nil {
+			bt.writeTier, bt.recordTier = writeTier, recordTier
+			bt.assign = func(cm *coverageMeta) { m.Coverage.PrecisionBuildings = cm }
+			if err := bt.run(ctx); err != nil {
+				return err
 			}
 		}
 	}

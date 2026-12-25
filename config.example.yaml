@@ -245,6 +245,35 @@ calibration:
   # gather as much evidence as possible for the once-a-day scoring pass.
   reach_days: 14
 
+# Optional "Precision + buildings" map detail: OpenStreetMap buildings around
+# each repeater, priced into every path the way MeshBench prices them (the
+# leading rooftop as a knife edge, 18 log10(N) for the rows behind it, the
+# walls as a route through). Off by default. Adds one tier and a "Buildings
+# (OSM)" map overlay; every other tier is unchanged. See docs/TECHNICAL.md
+# "Buildings (optional)".
+buildings:
+  enabled: false
+  # Buildings are pulled within this many km of each repeater. Receiver
+  # points beyond it have no building data and pay nothing for their end.
+  patch_km: 3
+  # Overpass API endpoint. Pulls are sequential and cached under
+  # terrain.dem_cache_dir/buildings/, so this is asked at most once per
+  # max_age_days for the same repeater set.
+  overpass_url: https://overpass-api.de/api/interpreter
+  max_age_days: 30
+  # Skip the tier when no GPU (local or remote) is available. On CPU the
+  # building walk makes the pass several times slower than Precision.
+  requires_gpu: true
+  # Where each repeater's antenna is in this tier. A repeater standing in an
+  # OSM building starts on its roof (one in the open at
+  # propagation.antenna_height_m); its observed links (calibration.min_links
+  # or more, over calibration.reach_days) may then raise it, never lower it,
+  # up to roof_mast_m above the tallest roof within 30 m, and never above
+  # max_mount_m. Each repeater's result is in repeaters.geojson
+  # (mount_height_m, mount_fitted).
+  roof_mast_m: 4
+  max_mount_m: 25
+
 gpu:
   # Coverage computation can run on a GPU via WebGPU/Vulkan instead of CPU —
   # same physics, same output (verified against the CPU path at startup

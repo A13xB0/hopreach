@@ -223,6 +223,8 @@ type coverageOutputs struct {
 	Calibrated          *coverageMeta `json:"calibrated,omitempty"`
 	Precision           *coverageMeta `json:"precision,omitempty"`
 	CalibratedPrecision *coverageMeta `json:"calibrated_precision,omitempty"`
+	// PrecisionBuildings is the optional buildings tier (buildings_tier.go).
+	PrecisionBuildings *coverageMeta `json:"precision_buildings,omitempty"`
 }
 
 // capabilities mirrors meshsource.Capabilities onto the wire.
