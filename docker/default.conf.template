@@ -81,12 +81,18 @@ server {
         root   /usr/share/nginx/html;
     }
 
-    location /dem-tiles/ {
+    # The hosts below are variables so nginx looks them up per request. A name
+    # written straight into proxy_pass is looked up once at startup, and nginx
+    # refuses to start, taking the whole map down, if that lookup fails.
+    resolver {{.Resolvers}} valid=300s;
+
+    location ~ ^/dem-tiles/(.+)$ {
+        set $dem_host s3.amazonaws.com;
         proxy_cache dem_tiles;
         proxy_cache_valid 200 30d;
         proxy_cache_key $uri;
         proxy_set_header Host s3.amazonaws.com;
-        proxy_pass https://s3.amazonaws.com/elevation-tiles-prod/terrarium/;
+        proxy_pass https://$dem_host/elevation-tiles-prod/terrarium/$1;
         proxy_ssl_server_name on;
         add_header X-Cache-Status $upstream_cache_status;
     }
@@ -138,8 +144,9 @@ server {
     # whichever backend is configured in one stable shape. Kept only so an
     # existing bookmark or external script doesn't 404; safe to delete once
     # nothing external depends on it.
-    location /corescope-api/ {
-        proxy_pass {{.CoreScopeAPIURL}}/;
+    location ~ ^/corescope-api/(.*)$ {
+        set $corescope {{.CoreScopeAPIURL}};
+        proxy_pass $corescope/$1$is_args$args;
         proxy_set_header Host $proxy_host;
         proxy_ssl_server_name on;
     }

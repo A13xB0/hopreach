@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/netip"
 	"os"
+	"strings"
 	"text/template"
 
 	yconfig "hopreach/internal/config"
@@ -154,6 +156,35 @@ func writeConfigJS(c jsConfig) error {
 // nginxTemplateData is the fields available to nginxConfTemplate.
 type nginxTemplateData struct {
 	CoreScopeAPIURL string
+	Resolvers       string // DNS servers, as nginx's resolver directive takes them
+}
+
+const resolvConfPath = "/etc/resolv.conf"
+
+// dockerDNS is Docker's own resolver, on every compose network.
+const dockerDNS = "127.0.0.11"
+
+// resolvers lists the nameservers in a resolv.conf the way nginx wants them.
+func resolvers(resolvConf string) string {
+	var out []string
+	for _, line := range strings.Split(resolvConf, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || f[0] != "nameserver" {
+			continue
+		}
+		ip, err := netip.ParseAddr(f[1])
+		switch {
+		case err != nil || ip.Zone() != "": // nginx can't use a scoped address
+		case ip.Is6():
+			out = append(out, "["+ip.String()+"]")
+		default:
+			out = append(out, ip.String())
+		}
+	}
+	if len(out) == 0 {
+		return dockerDNS
+	}
+	return strings.Join(out, " ")
 }
 
 func writeNginxConf(yc yconfig.Config) error {
@@ -172,7 +203,14 @@ func writeNginxConf(yc yconfig.Config) error {
 	}
 	defer f.Close()
 
-	return tmpl.Execute(f, nginxTemplateData{CoreScopeAPIURL: yc.CoreScope.APIURL})
+	resolvConf, err := os.ReadFile(resolvConfPath)
+	if err != nil {
+		log.Printf("hopreach: -prepare: WARNING: %v — using Docker's DNS", err)
+	}
+	return tmpl.Execute(f, nginxTemplateData{
+		CoreScopeAPIURL: yc.CoreScope.APIURL,
+		Resolvers:       resolvers(string(resolvConf)),
+	})
 }
 
 func writeCronFile(yc yconfig.Config, configPath string) error {
