@@ -79,6 +79,10 @@ share:
   store_dir: /data/shared-plans
   listen_addr: 127.0.0.1:8081
 
+planning:
+  listen_addr: ""
+  access_file: ""
+
 remote_worker:
   token: ""
   job_timeout_seconds: 1800

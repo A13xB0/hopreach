@@ -546,7 +546,8 @@
       .then((geojson) => {
         const isFirstLoad = !S.lastGeneratedAt;
         S.currentGeojson = geojson;
-        renderFilteredRepeaters(isFirstLoad);
+        // A shared plan brings its own view (planner.js).
+        renderFilteredRepeaters(isFirstLoad && !new URLSearchParams(location.search).has("plan"));
       })
       .catch((err) => {
         console.error(err);

@@ -50,6 +50,7 @@ type Grid struct {
 	TilesHigh          int
 	Width, Height      int
 	Elev               []float32 // row-major, Width*Height, mmap-backed
+	MissingTiles       int       // tiles that couldn't be read, left at sea level
 	release            func() error
 }
 

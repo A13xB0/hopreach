@@ -252,6 +252,10 @@ func main() {
 		log.Printf("shareapi: mesh API serving %s at %s", src.Name(), meshapi.Prefix)
 	}
 
+	if cfg.Planning.ListenAddr != "" {
+		go servePlanning(cfg)
+	}
+
 	recordWebsiteHardwareOnce()
 	go startMemorySampling()
 

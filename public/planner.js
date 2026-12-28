@@ -851,6 +851,16 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
+  function showWholePlan() {
+    const points = [...S.plan.repeaters, ...S.plan.overrides, ...S.losChain].map((p) => [p.lat, p.lon]);
+    if (points.length === 0) return;
+    // The panel covers the right of the map, or the bottom of it on a phone.
+    const panel = document.getElementById("plan-panel").getBoundingClientRect();
+    const onRight = panel.width < window.innerWidth / 2;
+    const covered = onRight ? [panel.width, 0] : [0, Math.max(0, map.getContainer().getBoundingClientRect().bottom - panel.top)];
+    map.fitBounds(points, { paddingTopLeft: [40, 40], paddingBottomRight: [covered[0] + 40, covered[1] + 40], maxZoom: 13 });
+  }
+
   // --- init ------------------------------------------------------------
 
   async function init() {
@@ -863,7 +873,9 @@
           const shared = await resp.json();
           shared.id = randomId();
           setActivePlan(shared);
+          for (const pt of shared.hopChains?.[0] || []) addLosPoint(pt.lat, pt.lon, pt.label, pt.antennaHeightM);
           setPanelOpen(true);
+          showWholePlan();
           return;
         }
       } catch {

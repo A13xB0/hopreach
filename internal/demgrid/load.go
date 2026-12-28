@@ -129,6 +129,9 @@ func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client,
 					}
 				}
 				mu.Lock()
+				if err != nil {
+					grid.MissingTiles++
+				}
 				done++
 				if progress != nil {
 					progress(done, total)

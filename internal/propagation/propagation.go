@@ -119,13 +119,7 @@ func PathMargin(grid Grid, p Params, txLat, txLon, txHeightM, rxLat, rxLon, dist
 	distanceM := distanceKm * 1000
 	wavelengthM := speedOfLight / (p.FrequencyMHz * 1e6)
 
-	samples := int(distanceKm / 0.05) // ~50m spacing, matches DEM resolution at zoom 11
-	if samples < 8 {
-		samples = 8
-	}
-	if samples > 300 {
-		samples = 300
-	}
+	samples := pathSamples(distanceKm)
 
 	maxV := math.Inf(-1)
 	for i := 1; i < samples; i++ {
@@ -137,8 +131,7 @@ func PathMargin(grid Grid, p Params, txLat, txLon, txHeightM, rxLat, rxLon, dist
 		d2M := distanceM - d1M
 
 		terrainM := grid.At(lat, lon)
-		earthBulgeM := (d1M * d2M) / (2 * refractionK * earthRadiusM)
-		effectiveTerrainM := terrainM + earthBulgeM
+		effectiveTerrainM := terrainM + earthBulgeM(d1M, d2M)
 
 		directLineM := txHeightM + (rxHeightASL-txHeightM)*frac
 		obstructionM := effectiveTerrainM - directLineM
@@ -149,11 +142,25 @@ func PathMargin(grid Grid, p Params, txLat, txLon, txHeightM, rxLat, rxLon, dist
 		}
 	}
 
-	loss := FsplDB(distanceKm, p.FrequencyMHz)
-	if maxV > -0.78 {
-		loss += KnifeEdgeDiffractionDB(maxV)
-	}
+	return marginDB(p, distanceKm, maxV)
+}
 
+// pathSamples is how many steps a path is walked in: ~50m each, matching DEM
+// resolution at zoom 11, within limits.
+func pathSamples(distanceKm float64) int {
+	return min(max(int(distanceKm/0.05), 8), 300)
+}
+
+// earthBulgeM is how far the earth's curve lifts the ground above a straight
+// chord, for a point d1M from one end and d2M from the other.
+func earthBulgeM(d1M, d2M float64) float64 {
+	return (d1M * d2M) / (2 * refractionK * earthRadiusM)
+}
+
+// marginDB is the signal to spare over distanceKm when maxV is the worst
+// diffraction parameter on the path.
+func marginDB(p Params, distanceKm, maxV float64) float64 {
+	loss := FsplDB(distanceKm, p.FrequencyMHz) + KnifeEdgeDiffractionDB(maxV)
 	received := p.TxPowerDBm + p.TxAntennaGainDB + p.RxAntennaGainDB - loss
 	return received - p.RxSensitivityDB - p.FadeMarginDB
 }

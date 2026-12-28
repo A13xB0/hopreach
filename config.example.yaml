@@ -284,6 +284,18 @@ share:
   store_dir: shared-plans
   listen_addr: 127.0.0.1:8081
 
+planning:
+  # An HTTP API other programs on this machine can ask "would this link work?",
+  # "what would a repeater here add?" and "where should one go?"
+  # (docs/PLANNING_API.md). It has no
+  # login and can use a lot of CPU, so never expose the port to the internet.
+  # Empty leaves it off. In Docker use "0.0.0.0:8082" and publish the port to
+  # the host's loopback only: "127.0.0.1:8082:8082".
+  listen_addr: ""
+  # A map of roads, tracks and buildings from tools/build-access.py, so it
+  # suggests spots people can get to. Empty: it goes by the hills alone.
+  access_file: ""
+
 remote_worker:
   # A real trust boundary, not a formality — the WebSocket endpoint a
   # worker connects to is reachable from the public internet (nginx proxies

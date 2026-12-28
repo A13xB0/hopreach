@@ -559,7 +559,7 @@ compiled code.
 ```
 cmd/
   hopreach/            main binary: fetch → filter → compute → write, plus -prepare
-  hopreach-shareapi/   plan-sharing server + remote-GPU broker routes
+  hopreach-shareapi/   plan-sharing server, remote-GPU broker routes + optional planning API
   hopreach-gpuworker/  remote GPU worker (deployed separately, see docker-compose.gpuworker.yml)
 wasm/
   main.go              internal/propagation + internal/demgrid compiled to WebAssembly
