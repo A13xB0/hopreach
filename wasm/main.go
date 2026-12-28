@@ -207,6 +207,8 @@ func main() {
 	api.Set("haversineKm", js.FuncOf(jsHaversineKm))
 	api.Set("linkBudgetMaxRangeKm", js.FuncOf(jsLinkBudgetMaxRangeKm))
 	api.Set("decodeTerrarium", js.FuncOf(jsDecodeTerrarium))
+	api.Set("suspectParts", js.FuncOf(jsSuspectParts))
+	api.Set("repairTile", js.FuncOf(jsRepairTile))
 	api.Set("createGrid", js.FuncOf(jsCreateGrid))
 	api.Set("releaseGrid", js.FuncOf(jsReleaseGrid))
 	api.Set("gridAt", js.FuncOf(jsGridAt))

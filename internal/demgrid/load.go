@@ -122,6 +122,7 @@ func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client,
 					elev = nil // leave as zero-filled
 				}
 				if elev != nil {
+					repairTile(elev, j.tx, j.ty, zoom, cacheDir, tileURLBase, client)
 					ox := (j.tx - minTileX) * tileSize
 					oy := (j.ty - minTileY) * tileSize
 					for row := 0; row < tileSize; row++ {
@@ -143,6 +144,20 @@ func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client,
 	wg.Wait()
 
 	return grid, nil
+}
+
+// repairTile checks a tile's steep steps, fetching only the detailed tiles that
+// cover them. Without one, that part is left as it was.
+func repairTile(elev []float32, tx, ty, zoom int, cacheDir, tileURLBase string, client *http.Client) {
+	n := Parts(zoom)
+	for _, p := range Suspects(elev, zoom) {
+		fine, err := fetchTile(tx*n+p.X, ty*n+p.Y, FineZoom, cacheDir, tileURLBase, client)
+		if err != nil {
+			log.Printf("demgrid: tile %d/%d/%d has a steep step that couldn't be checked: %v", zoom, tx, ty, err)
+			continue
+		}
+		Repair(elev, zoom, p, fine)
+	}
 }
 
 // fetchTile returns a tileSize*tileSize row-major elevation slice, using the

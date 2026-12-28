@@ -131,6 +131,9 @@ This is real per-path terrain analysis, not a density heuristic:
    terrain doesn't change, so this isn't repeated on every cron run — then
    assembled into an in-memory elevation grid (`terrain.dem_zoom`, default
    11, is roughly 40m/pixel over Scotland).
+   Tiles at zoom 11 and 12 have a few false hills and holes, so any very steep step
+   is checked against zoom 13 and corrected where the two disagree. Real
+   cliffs are in both, and stay.
 2. **Per-repeater siting.** Each repeater's transmit height = its ground
    elevation (read straight from the grid) + `propagation.antenna_height_m`
    (default 1m — most repeaters are not on proper masts, window/balcony/

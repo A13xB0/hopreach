@@ -65,7 +65,7 @@
     const resp = await fetch(url);
     if (!resp.ok) throw Object.assign(new Error(`tile fetch failed: ${url}: HTTP ${resp.status}`), { status: resp.status });
     const blob = await resp.blob();
-    const elevBytes = await decodeTerrariumBlob(blob);
+    const elevBytes = await repaired(await decodeTerrariumBlob(blob), tileURLBase, z, x, y);
 
     if (tileCache.size >= MAX_CACHED_TILES) {
       const oldest = tileCache.keys().next().value;
@@ -73,6 +73,25 @@
     }
     tileCache.set(key, elevBytes);
     return elevBytes;
+  }
+
+  // Checks a tile's steep steps against the detailed tiles covering them, so
+  // false hills are gone here too. Same rule as internal/demgrid's repair.go.
+  async function repaired(elevBytes, tileURLBase, z, x, y) {
+    const wasm = self.__hopreachWasm;
+    const checks = wasm.suspectParts(elevBytes, z).map(async (p) => {
+      try {
+        return { p, fine: await fetchTile(tileURLBase, p.zoom, x * p.of + p.x, y * p.of + p.y) };
+      } catch (err) {
+        console.warn(err.message || err);
+        return null;
+      }
+    });
+    let out = elevBytes;
+    for (const c of await Promise.all(checks)) {
+      if (c) out = wasm.repairTile(out, z, c.p.x, c.p.y, c.fine);
+    }
+    return out;
   }
 
   // Releases a grid's Go-side handle once the JS wrapper object returned by
