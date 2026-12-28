@@ -2,6 +2,7 @@ package planapi
 
 import (
 	"context"
+	"math"
 	"runtime"
 	"sync"
 
@@ -11,9 +12,11 @@ import (
 // searchArea is ground cut into squares, each offering its best spots: the
 // highest, and the highest that is easy to get to.
 type searchArea struct {
-	grid  propagation.Grid
-	p     propagation.Params
-	spots []spot
+	grid    propagation.Grid
+	p       propagation.Params
+	access  *accessMap
+	allowed func(Place) bool // nil for anywhere
+	spots   []spot
 }
 
 type spot struct {
@@ -25,44 +28,47 @@ type spot struct {
 
 const lookEveryKm = 0.1
 
-// newSearchArea finds the spots within radiusKm of a place.
-func newSearchArea(ctx context.Context, grid propagation.Grid, p propagation.Params, access *accessMap, at Place, radiusKm, squareKm, mastM float64) (*searchArea, error) {
-	s := &searchArea{grid: grid, p: p}
+// look finds the spots within radiusKm of a place.
+func (s *searchArea) look(ctx context.Context, at Place, radiusKm, squareKm, mastM float64) error {
 	n := int(radiusKm / squareKm)
 	rows := make([][]spot, 2*n+1)
 	err := parallel(ctx, len(rows), func(i int) {
 		for x := -n; x <= n; x++ {
 			c := at.offset(float64(x)*squareKm, float64(i-n)*squareKm)
 			if at.kmTo(c) <= radiusKm {
-				rows[i] = append(rows[i], bestIn(grid, access, c, squareKm, mastM)...)
+				rows[i] = append(rows[i], s.bestIn(c, squareKm, mastM)...)
 			}
 		}
 	})
 	for _, r := range rows {
 		s.spots = append(s.spots, r...)
 	}
-	return s, err
+	return err
 }
 
-func bestIn(grid propagation.Grid, access *accessMap, c Place, squareKm, mastM float64) []spot {
+func (s *searchArea) bestIn(c Place, squareKm, mastM float64) []spot {
 	const easyDB = 1.0
 	high, easy := spot{groundM: seaLevelM}, spot{groundM: seaLevelM}
 	steps := int(squareKm / lookEveryKm)
 	for y := range steps {
 		for x := range steps {
 			at := c.offset((float64(x)+0.5)*lookEveryKm-squareKm/2, (float64(y)+0.5)*lookEveryKm-squareKm/2)
-			g := grid.At(at.Lat, at.Lon)
-			if g <= high.groundM && g <= easy.groundM {
+			g := s.grid.At(at.Lat, at.Lon)
+			if g <= high.groundM && g <= easy.groundM || s.allowed != nil && !s.allowed(at) {
 				continue
 			}
 			at.MastM = mastM
-			s := spot{Place: at, groundM: g, access: access.near(at.Lat, at.Lon)}
-			s.effort = s.access.effortDB()
-			if g > high.groundM {
-				high = s
+			this := spot{Place: at, groundM: g, access: s.access.near(at.Lat, at.Lon)}
+			this.effort = this.access.effortDB()
+			higher, easier := g > high.groundM, g > easy.groundM && this.access != nil && this.effort <= easyDB
+			if !higher && !easier || s.cliff(at) {
+				continue
 			}
-			if g > easy.groundM && s.access != nil && s.effort <= easyDB {
-				easy = s
+			if higher {
+				high = this
+			}
+			if easier {
+				easy = this
 			}
 		}
 	}
@@ -74,6 +80,28 @@ func bestIn(grid propagation.Grid, access *accessMap, c Place, squareKm, mastM f
 		out = append(out, easy)
 	}
 	return out
+}
+
+// cliff reports ground too steep to be real or to build on. The terrain tiles
+// have a few false spikes, which a search for high ground would head for.
+func (s *searchArea) cliff(at Place) bool {
+	const (
+		stepKm = 0.05
+		reach  = 3
+		tooFar = 80.0 // metres up in one step, about 60 degrees
+	)
+	var row [2*reach + 1]float64
+	for y := -reach; y <= reach; y++ {
+		for x := -reach; x <= reach; x++ {
+			c := at.offset(float64(x)*stepKm, float64(y)*stepKm)
+			g := s.grid.At(c.Lat, c.Lon)
+			if x > -reach && math.Abs(g-row[x+reach-1]) > tooFar || y > -reach && math.Abs(g-row[x+reach]) > tooFar {
+				return true
+			}
+			row[x+reach] = g
+		}
+	}
+	return false
 }
 
 // margin is the signal to spare between two places, or -Inf out of range.
@@ -88,12 +116,11 @@ func (s *searchArea) margin(a, b Place) float64 {
 }
 
 // reaches is margin >= 0, and quicker.
-func (s *searchArea) reaches(a, b Place) bool {
+func (s *searchArea) reaches(p propagation.Params, a, b Place) bool {
 	d := a.kmTo(b)
-	if d > s.p.MaxRangeKm || d < 0.05 {
+	if d > p.MaxRangeKm || d < 0.05 {
 		return false
 	}
-	p := s.p
 	p.RxHeightM = b.MastM
 	return propagation.Reaches(s.grid, p, a.Lat, a.Lon, s.grid.At(a.Lat, a.Lon)+a.MastM, b.Lat, b.Lon, d)
 }

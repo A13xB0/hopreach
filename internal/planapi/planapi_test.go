@@ -55,8 +55,8 @@ func TestRejectsBadQuestions(t *testing.T) {
 		"silly mast":      {"link", `{"a":{"lat":56,"lon":-3,"mast_m":500},"b":{"lat":56.1,"lon":-3}}`, "mast_m"},
 		"too far":         {"link", `{"a":{"lat":56,"lon":-3},"b":{"lat":58,"lon":-3}}`, "222 km apart"},
 		"same place":      {"link", `{"a":{"lat":56,"lon":-3},"b":{"lat":56,"lon":-3}}`, "same place"},
-		"no sites":        {"site", `{"sites":[]}`, "between 1 and 6"},
-		"too many sites":  {"site", `{"sites":[{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3}]}`, "between 1 and 6"},
+		"no sites":        {"site", `{"sites":[]}`, "between 1 and 10"},
+		"too many sites":  {"site", `{"sites":[{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3},{"lat":56,"lon":-3}]}`, "between 1 and 10"},
 		"sites far apart": {"site", `{"sites":[{"lat":56,"lon":-3},{"lat":58,"lon":-3}]}`, "too far to compare"},
 		"silly area":      {"site", `{"sites":[{"lat":56,"lon":-3}],"area_km":900}`, "area_km"},
 	} {

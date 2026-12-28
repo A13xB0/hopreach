@@ -72,11 +72,9 @@ func TestFindOptionsAreDifferentIdeas(t *testing.T) {
 
 // twoWalls needs a site on each: neither can see over the other from the ground.
 func twoWalls(_, lon float64) float64 {
-	switch {
-	case math.Abs(lon+2.9) < 0.002, math.Abs(lon+2.6) < 0.002:
-		return 350
-	}
-	return 40
+	const slope = 310 / 0.01 // metres a degree, about 500 a kilometre
+	off := math.Min(math.Abs(lon+2.9), math.Abs(lon+2.6))
+	return math.Max(40, 350-slope*math.Max(0, off-0.002)) // a flat top, wide enough to stand on
 }
 
 func TestFindUsesTwoSitesOnlyWhenOneWontDo(t *testing.T) {
@@ -120,14 +118,15 @@ func TestFindRejectsBadQuestions(t *testing.T) {
 
 func TestCoverFillsTheGapAndStaysInReach(t *testing.T) {
 	h := newTestHandler(wall) // a repeater on the west side can't reach the east
-	a := ask[CoverAnswer](t, h, "cover", `{"centre":{"lat":56,"lon":-3},"radius_km":8,"count":2,"repeaters":[{"lat":56,"lon":-3.05}]}`)
-	if len(a.Sites) == 0 || a.AfterKm2 <= a.BeforeKm2 || a.AfterKm2 > a.LandKm2 {
-		t.Fatalf("got %d sites, %v then %v of %v km2", len(a.Sites), a.BeforeKm2, a.AfterKm2, a.LandKm2)
+	a := ask[CoverAnswer](t, h, "cover", `{"outline":[[55.93,-3.13],[55.93,-2.87],[56.07,-2.87],[56.07,-3.13]],"spare_db":6,"count":2,"repeaters":[{"lat":56,"lon":-3.05}]}`)
+	after := a.Area.Steps[len(a.Area.Steps)-1]
+	if len(a.Sites) == 0 || after.Km2 <= a.Area.Before.Km2 || after.Km2 > a.Area.Total.Km2 {
+		t.Fatalf("got %d sites, %+v", len(a.Sites), a.Area)
+	}
+	if a.Area.Faint.Km2 < a.Area.Before.Km2 {
+		t.Errorf("faint cover is less than good cover: %+v", a.Area)
 	}
 	if s := a.Sites[0]; len(s.Links) == 0 || s.Links[0].MarginDB < 0 {
 		t.Errorf("the first site can't reach the mesh: %+v", s.Links)
-	}
-	if w := post(t, h, "cover", `{"centre":{"lat":56,"lon":-3},"radius_km":80,"count":1}`); w.Code != http.StatusBadRequest {
-		t.Errorf("an enormous circle: got %d", w.Code)
 	}
 }

@@ -20,7 +20,7 @@ import (
 const Prefix = "/plan-api/"
 
 const (
-	maxBodyBytes = 128 * 1024
+	maxBodyBytes = 512 * 1024
 	workTimeout  = 25 * time.Second
 	queueTimeout = 5 * time.Second
 )

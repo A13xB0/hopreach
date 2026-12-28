@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	maxSites      = 6
+	maxSites      = 10
 	maxRepeaters  = 600
 	maxSpreadKm   = 120.0
 	defaultAreaKm = 35.0
@@ -25,12 +25,14 @@ type SiteQuestion struct {
 	Sites     []Place `json:"sites"`
 	Repeaters []Place `json:"repeaters"`
 	AreaKm    float64 `json:"area_km,omitempty"` // how far around the sites to look
+	Area              // or an outline to look inside instead
 }
 
 // SiteAnswer compares the sites over one shared map.
 type SiteAnswer struct {
-	Map   Map    `json:"map"`
-	Sites []Site `json:"sites"`
+	Map   Map       `json:"map"`
+	Sites []Site    `json:"sites"`
+	Area  *Progress `json:"area,omitempty"` // with an outline: the sites added in turn
 }
 
 // Site is what one of them would do on its own.
@@ -56,8 +58,13 @@ func (q *SiteQuestion) check() error {
 	if len(q.Sites) == 0 || len(q.Sites) > maxSites {
 		return badRequest(fmt.Sprintf("give between 1 and %d sites", maxSites))
 	}
-	if len(q.Repeaters) > maxRepeaters {
-		return badRequest(fmt.Sprintf("too many repeaters, the most is %d", maxRepeaters))
+	if err := q.checkSpare(); err != nil {
+		return err
+	}
+	if len(q.Outline) > 0 {
+		if err := q.Area.check(); err != nil {
+			return err
+		}
 	}
 	for i := range q.Sites {
 		if err := q.Sites[i].check(fmt.Sprintf("site %d", i+1)); err != nil {
@@ -67,10 +74,8 @@ func (q *SiteQuestion) check() error {
 			return badRequest(fmt.Sprintf("those sites are %.0f km apart, too far to compare on one map", d))
 		}
 	}
-	for i := range q.Repeaters {
-		if err := q.Repeaters[i].check(fmt.Sprintf("repeater %d", i)); err != nil {
-			return err
-		}
+	if err := checkRepeaters(q.Repeaters); err != nil {
+		return err
 	}
 	if q.AreaKm == 0 {
 		q.AreaKm = defaultAreaKm
@@ -81,12 +86,32 @@ func (q *SiteQuestion) check() error {
 	return nil
 }
 
+func checkRepeaters(all []Place) error {
+	if len(all) > maxRepeaters {
+		return badRequest(fmt.Sprintf("too many repeaters, the most is %d", maxRepeaters))
+	}
+	for i := range all {
+		if err := all[i].check(fmt.Sprintf("repeater %d", i)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bounds is what the map shows.
+func (q *SiteQuestion) bounds() propagation.Bounds {
+	if len(q.Outline) > 0 {
+		return around(append(q.corners(), q.Sites...), 1)
+	}
+	return around(q.Sites, q.AreaKm)
+}
+
 func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) {
 	if err := q.check(); err != nil {
 		return SiteAnswer{}, err
 	}
-	p := h.cfg.Propagation
-	area := newRaster(around(q.Sites, q.AreaKm))
+	p := q.toHear(h.cfg.Propagation)
+	area := newRaster(q.bounds())
 	near := area.within(q.Repeaters, p.MaxRangeKm)
 
 	grid, err := h.load(around(append(area.corners(), near...), 1))
@@ -101,20 +126,32 @@ func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) 
 		return SiteAnswer{}, err
 	}
 	out := SiteAnswer{Map: area.toMap(now)}
+	var in *tally
+	if len(q.Outline) > 0 {
+		in = q.tally(area)
+		if out.Area, err = q.start(ctx, in, grid, h.cfg.Propagation, near, now); err != nil {
+			return SiteAnswer{}, err
+		}
+	}
+	sofar := now
 	for _, s := range q.Sites {
-		site, _, err := h.describe(ctx, area, grid, s, now, q.Repeaters)
+		site, would, err := h.describe(ctx, area, grid, p, s, now, q.Repeaters)
 		if err != nil {
 			return SiteAnswer{}, err
 		}
 		out.Sites = append(out.Sites, site)
+		if in != nil {
+			sofar = sofar.or(would)
+			out.Area.Steps = append(out.Area.Steps, in.of(sofar))
+		}
 	}
 	return out, nil
 }
 
 // describe says what a site would do for ground already covered by now, and
 // which cells it would cover.
-func (h *Handler) describe(ctx context.Context, area *raster, grid propagation.Grid, s Place, now cells, repeaters []Place) (Site, cells, error) {
-	would, err := area.covered(ctx, grid, h.cfg.Propagation, []Place{s})
+func (h *Handler) describe(ctx context.Context, area *raster, grid propagation.Grid, hear propagation.Params, s Place, now cells, repeaters []Place) (Site, cells, error) {
+	would, err := area.covered(ctx, grid, hear, []Place{s})
 	if err != nil {
 		return Site{}, nil, err
 	}

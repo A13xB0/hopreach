@@ -54,7 +54,7 @@ ports:
   "area_km": 35 }
 ```
 
-Up to 6 sites are compared on one map reaching `area_km` (5 to 60) around them.
+Up to 10 sites are compared on one map reaching `area_km` (5 to 60) around them.
 
 `map` has the bounds, `width` and `height`, `land_km2`, `covered_km2`, and two
 base64 layers, row by row from the north-west: `relief` is a byte per cell (0
@@ -89,16 +89,30 @@ A hop of `margin_db` below 0 won't work, according to the model.
 
 ## `POST /plan-api/cover`
 
-Finds where new repeaters would add the most ground, all in reach of the mesh.
+Finds where new repeaters would fill the most gaps in an area, all in reach of
+the mesh.
 
 ```json
-{ "centre": { "lat": 55.65, "lon": -3.19 }, "radius_km": 15, "count": 2,
-  "repeaters": [{ "lat": 55.8998, "lon": -2.6485 }] }
+{ "outline": [[56.03, -3.74], [56.19, -3.40], [56.46, -2.87], [56.27, -2.58], [56.0, -3.4]],
+  "homes": [[56.11, -3.16, 25]],
+  "count": 10, "by": "homes", "target_percent": 95, "spare_db": 12,
+  "repeaters": [{ "lat": 56.2459, "lon": -3.2949 }] }
 ```
 
-`radius_km` is 3 to 30 and `count` 1 to 4. `sites` come back in the order to
-build them, each `adds` counting only what the ones before it leave. A link's
-`repeater` past the end of your list is an earlier new site.
+- `outline`: 3 to 80 corners in order, up to about 130 km across. Only ground
+  inside it counts, and new sites go inside it.
+- `homes`: how many are at each position. Optional, unless `by` is `homes`.
+- `count`: the most sites, up to 10. It stops early at `target_percent`.
+- `spare_db`: how much signal someone needs to spare for ground to count as
+  covered. 0 means they might just hear it. Links between repeaters never need it.
+
+`sites` come back in the order to build them, each `adds` counting only what the
+ones before it leave. A link's `repeater` past the end of your list is an
+earlier new site. `area` has `km2` and `homes` in `total`, covered `before`,
+covered now with nothing to spare (`faint`), and after each site (`steps`).
+
+`/plan-api/site` takes `outline`, `homes` and `spare_db` too, and then gives the
+same `area` for sites you choose.
 
 ## Spots people can get to
 

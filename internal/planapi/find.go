@@ -135,8 +135,8 @@ func (h *Handler) find(ctx context.Context, q FindQuestion) (FindAnswer, error) 
 	}
 	defer grid.Close()
 
-	area, err := newSearchArea(ctx, grid, p, h.access, q.From, radius, findSquareKm, q.MastM)
-	if err != nil {
+	area := &searchArea{grid: grid, p: p, access: h.access}
+	if err := area.look(ctx, q.From, radius, findSquareKm, q.MastM); err != nil {
 		return FindAnswer{}, err
 	}
 	routes, err := area.join(ctx, q.From, q.Goals, q.MaxNew)
