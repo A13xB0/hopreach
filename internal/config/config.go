@@ -47,6 +47,7 @@ type Config struct {
 	GPU         GPUConfig         `yaml:"gpu"`
 	Schedule    ScheduleConfig    `yaml:"schedule"`
 	Share       ShareConfig       `yaml:"share"`
+	Planning    PlanningConfig    `yaml:"planning"`
 
 	// RemoteWorker configures cmd/hopreach-shareapi's GPU broker — the
 	// bearer token a remote cmd/hopreach-gpuworker must present, and how
@@ -348,6 +349,14 @@ type ShareConfig struct {
 	TTLDays    float64 `yaml:"ttl_days"`
 	StoreDir   string  `yaml:"store_dir"`
 	ListenAddr string  `yaml:"listen_addr"`
+}
+
+// PlanningConfig controls the planning API (internal/planapi).
+type PlanningConfig struct {
+	// ListenAddr is where cmd/hopreach-shareapi serves it. It has no login and
+	// can use a lot of CPU, so it gets a port of its own that nginx never
+	// proxies. Empty (the default) leaves it off.
+	ListenAddr string `yaml:"listen_addr"`
 }
 
 // RemoteWorkerConfig is cmd/hopreach-shareapi's GPU-broker-side
