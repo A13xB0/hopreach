@@ -134,7 +134,7 @@ func (r *raster) coverBlock(out cells, grid propagation.Grid, p propagation.Para
 			lat, lon := r.centre(x, y)
 			for _, s := range sites {
 				d := propagation.HaversineKm(lat, lon, s.Lat, s.Lon)
-				if d <= p.MaxRangeKm && propagation.PathMargin(grid, p, s.Lat, s.Lon, s.TxHeightM, lat, lon, d) >= 0 {
+				if d <= p.MaxRangeKm && propagation.Reaches(grid, p, s.Lat, s.Lon, s.TxHeightM, lat, lon, d) {
 					out[i] = true
 					break
 				}

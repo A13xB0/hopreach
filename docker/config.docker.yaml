@@ -81,6 +81,7 @@ share:
 
 planning:
   listen_addr: ""
+  access_file: ""
 
 remote_worker:
   token: ""

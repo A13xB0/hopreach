@@ -19,8 +19,9 @@
   // --- line of sight ----------------------------------------------------
 
   
-  function addLosPoint(lat, lon, label) {
-    S.losChain.push({ lat, lon, label: label || `Point ${S.losChain.length + 1}` });
+  // antennaHeightM is optional: points without it use the configured heights.
+  function addLosPoint(lat, lon, label, antennaHeightM) {
+    S.losChain.push({ lat, lon, label: label || `Point ${S.losChain.length + 1}`, antennaHeightM });
     renderLosList();
     redrawLosChain();
   }
@@ -98,10 +99,11 @@
     try {
       const grid = await Terrain.buildLocalGrid(cfg.demTileURLBase, cfg.demZoom, bounds);
       const aGroundM = grid.at(a.lat, a.lon);
-      const aHeightASL = aGroundM + cfg.propagation.antennaHeightM;
+      const aHeightASL = aGroundM + (a.antennaHeightM ?? cfg.propagation.antennaHeightM);
+      const propagation = { ...cfg.propagation, rxHeightM: b.antennaHeightM ?? cfg.propagation.rxHeightM };
 
       let status, color;
-      const margin = Propagation.pathMargin(grid, cfg.propagation, a.lat, a.lon, aHeightASL, b.lat, b.lon, distanceKm);
+      const margin = Propagation.pathMargin(grid, propagation, a.lat, a.lon, aHeightASL, b.lat, b.lon, distanceKm);
       if (margin < 0) {
         status = `Blocked — ${margin.toFixed(1)}dB (${distanceKm.toFixed(1)}km)`;
         color = "#f87171";

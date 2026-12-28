@@ -357,6 +357,11 @@ type PlanningConfig struct {
 	// can use a lot of CPU, so it gets a port of its own that nginx never
 	// proxies. Empty (the default) leaves it off.
 	ListenAddr string `yaml:"listen_addr"`
+
+	// AccessFile is a map of roads, tracks and buildings made by
+	// tools/build-access.py. With it, suggested sites favour spots people can
+	// get to. Empty leaves that out.
+	AccessFile string `yaml:"access_file"`
 }
 
 // RemoteWorkerConfig is cmd/hopreach-shareapi's GPU-broker-side

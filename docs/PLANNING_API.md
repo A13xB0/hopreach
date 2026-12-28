@@ -1,8 +1,8 @@
 # Planning API
 
 Lets another program on the same machine ask HopReach the planning tools'
-questions: would this link work, and what would a repeater here add? ScotMesh
-uses it to answer them in AI chats, with a picture of the hills.
+questions: would this link work, what would a repeater here add, and where should a new
+one go? ScotMesh uses it to answer them in AI chats, with a picture of the hills.
 
 It uses the same model and terrain as the map, and it holds no mesh data:
 callers send the positions.
@@ -54,7 +54,7 @@ ports:
   "area_km": 35 }
 ```
 
-Up to 3 sites are compared on one map reaching `area_km` (5 to 60) around them.
+Up to 6 sites are compared on one map reaching `area_km` (5 to 60) around them.
 
 `map` has the bounds, `width` and `height`, `land_km2`, `covered_km2`, and two
 base64 layers, row by row from the north-west: `relief` is a byte per cell (0
@@ -63,6 +63,51 @@ for water, else 1 + height/5 m) and `covered` a bit per cell, lowest bit first.
 Each of `sites` has `ground_m`, `covers_km2`, `adds_km2` (ground only this site
 covers), `adds` (a bit per cell), and its 12 best `links`. A link's `repeater`
 is an index into the repeaters you sent.
+
+## `POST /plan-api/find`
+
+Finds the fewest new repeaters that join a place to a mesh.
+
+```json
+{ "from": { "lat": 56.3927, "lon": -4.1142 },
+  "goals": [{ "lat": 56.36, "lon": -3.40 }],
+  "max_new": 2,
+  "ideas": [{ "lat": 56.374, "lon": -3.988 }] }
+```
+
+`goals` are the repeaters it may join, up to 600. `max_new` is 1 to 3, 2 if
+left out, and `mast_m` is the new repeaters' height. `ideas` are up to 6 spots
+of your own to try, within 40 km.
+
+| Field | Meaning |
+|---|---|
+| `now` | Goals the place may reach by itself. `mast_needed_m` is the height it would need at its own end. |
+| `options` | Up to 3 different answers, best first. Each has its `sites` in order, the `goal` it ends at, and `hops`. Empty if nothing works. |
+| `ideas` | The same for each of your spots, whether it works or not. |
+
+A hop of `margin_db` below 0 won't work, according to the model.
+
+## `POST /plan-api/cover`
+
+Finds where new repeaters would add the most ground, all in reach of the mesh.
+
+```json
+{ "centre": { "lat": 55.65, "lon": -3.19 }, "radius_km": 15, "count": 2,
+  "repeaters": [{ "lat": 55.8998, "lon": -2.6485 }] }
+```
+
+`radius_km` is 3 to 30 and `count` 1 to 4. `sites` come back in the order to
+build them, each `adds` counting only what the ones before it leave. A link's
+`repeater` past the end of your list is an earlier new site.
+
+## Spots people can get to
+
+Set `planning.access_file` to a map made with `tools/build-access.py`, and the
+searches prefer spots near roads, tracks and buildings. Each site then has
+`access`: metres to the nearest `road_m`, `track_m`, `path_m`, `building_m` and
+`mast_m` (`null` if over 1.5 km), and `wood` if it is in woodland. The data is
+OpenStreetMap's, so show "© OpenStreetMap contributors" with it. It says
+nothing about who owns the land.
 
 ## Errors
 

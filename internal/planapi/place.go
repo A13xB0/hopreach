@@ -34,6 +34,11 @@ func (p *Place) check(what string) error {
 	return nil
 }
 
+// offset is the place eastKm and northKm away. Its mast isn't carried over.
+func (p Place) offset(eastKm, northKm float64) Place {
+	return Place{Lat: p.Lat + northKm/kmPerDegLat, Lon: p.Lon + eastKm/kmPerDegLon(p.Lat)}
+}
+
 func (p Place) kmTo(q Place) float64 {
 	return propagation.HaversineKm(p.Lat, p.Lon, q.Lat, q.Lon)
 }

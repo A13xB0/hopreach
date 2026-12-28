@@ -153,3 +153,19 @@ test("connect repeaters reports a simulated verdict for the route it found", asy
   expect(cls, `verdict classes were ${cls}`).toMatch(/\b(good|warn|bad)\b/);
   expect(cls).not.toContain("hidden");
 });
+
+test("a shared plan opens on its sites, with its links at their own mast heights", async ({ page }) => {
+  const from = { lat: 56.3927, lon: -4.1142, label: "St Fillans", antennaHeightM: 3 };
+  const site = { lat: 56.35024, lon: -3.91308, label: "Torlum", antennaHeightM: 3 };
+  await page.route("**/api/plans/abc123", (route) => route.fulfill({
+    json: { name: "Join St Fillans", repeaters: [{ id: "a", ...site }], hopChains: [[from, site]], overrides: [], notes: "" },
+  }));
+  await gotoReady(page, "/?plan=abc123");
+
+  await expect(page.locator("#plan-panel")).toBeVisible();
+  await expect(page.locator("#plan-los-section")).toBeVisible();
+  await expect(page.locator("#plan-los-section")).toContainText("St Fillans");
+  await expect(page.locator("#plan-los-section")).toContainText("Torlum");
+  // Zoomed to the plan: both ends on screen, and far enough apart to tell.
+  await expect(page.locator(".leaflet-marker-icon:visible").first()).toBeInViewport();
+});

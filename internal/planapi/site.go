@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	maxSites      = 3
+	maxSites      = 6
 	maxRepeaters  = 600
 	maxSpreadKm   = 120.0
 	defaultAreaKm = 35.0
@@ -41,6 +41,7 @@ type Site struct {
 	AddsKm2   float64    `json:"adds_km2"` // covered by this site and nothing else
 	Adds      []byte     `json:"adds"`     // one bit per map cell
 	Links     []SiteLink `json:"links"`    // best first
+	Access    *Access    `json:"access,omitempty"`
 }
 
 // SiteLink is a predicted link from a site to a repeater already there.
@@ -101,18 +102,28 @@ func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) 
 	}
 	out := SiteAnswer{Map: area.toMap(now)}
 	for _, s := range q.Sites {
-		would, err := area.covered(ctx, grid, p, []Place{s})
+		site, _, err := h.describe(ctx, area, grid, s, now, q.Repeaters)
 		if err != nil {
 			return SiteAnswer{}, err
 		}
-		adds := would.minus(now)
-		out.Sites = append(out.Sites, Site{
-			Place: s, GroundM: round(grid.At(s.Lat, s.Lon), 0),
-			CoversKm2: round(area.km2(would), 0), AddsKm2: round(area.km2(adds), 0), Adds: adds.pack(),
-			Links: links(grid, p, s, q.Repeaters),
-		})
+		out.Sites = append(out.Sites, site)
 	}
 	return out, nil
+}
+
+// describe says what a site would do for ground already covered by now, and
+// which cells it would cover.
+func (h *Handler) describe(ctx context.Context, area *raster, grid propagation.Grid, s Place, now cells, repeaters []Place) (Site, cells, error) {
+	would, err := area.covered(ctx, grid, h.cfg.Propagation, []Place{s})
+	if err != nil {
+		return Site{}, nil, err
+	}
+	adds := would.minus(now)
+	return Site{
+		Place: s, GroundM: round(grid.At(s.Lat, s.Lon), 0),
+		CoversKm2: round(area.km2(would), 0), AddsKm2: round(area.km2(adds), 0), Adds: adds.pack(),
+		Links: links(grid, h.cfg.Propagation, s, repeaters), Access: h.access.near(s.Lat, s.Lon),
+	}, would, nil
 }
 
 // links predicts the site's best links. Those with no real chance are left out.

@@ -31,25 +31,36 @@ type Config struct {
 	DEMZoom     int
 	DEMCacheDir string
 	DEMTileURL  string
+	AccessFile  string // roads, tracks and buildings; empty for none
 }
 
 // Handler serves the planning API. It works on one request at a time, so a
 // burst of questions can't starve the map.
 type Handler struct {
-	cfg  Config
-	load loader
-	busy chan struct{}
+	cfg    Config
+	load   loader
+	access *accessMap // nil when there isn't one
+	busy   chan struct{}
 }
 
 // New returns a Handler reading terrain through cfg's tile cache.
 func New(cfg Config) *Handler {
-	return &Handler{cfg: cfg, load: tileLoader(cfg), busy: make(chan struct{}, 1)}
+	h := &Handler{cfg: cfg, load: tileLoader(cfg), busy: make(chan struct{}, 1)}
+	if cfg.AccessFile != "" {
+		var err error
+		if h.access, err = readAccessMap(cfg.AccessFile); err != nil {
+			log.Printf("planapi: choosing sites without the access map: %v", err)
+		}
+	}
+	return h
 }
 
 // Register mounts the routes on mux under [Prefix].
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+Prefix+"link", serve(h, h.link))
 	mux.HandleFunc("POST "+Prefix+"site", serve(h, h.site))
+	mux.HandleFunc("POST "+Prefix+"find", serve(h, h.find))
+	mux.HandleFunc("POST "+Prefix+"cover", serve(h, h.cover))
 }
 
 // badRequest is a mistake in the question, safe to show to the caller.

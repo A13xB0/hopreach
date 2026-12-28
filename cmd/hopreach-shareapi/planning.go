@@ -31,5 +31,6 @@ func planningConfig(c yconfig.Config) planapi.Config {
 			MaxRangeKm: p.MaxRangeKm, MarginGreenDB: p.MarginGreenDB,
 		},
 		DEMZoom: c.Terrain.DEMZoom, DEMCacheDir: c.Terrain.DEMCacheDir, DEMTileURL: c.Terrain.DEMTileURLBase,
+		AccessFile: c.Planning.AccessFile,
 	}
 }
