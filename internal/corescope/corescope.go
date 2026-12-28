@@ -35,8 +35,17 @@ type Node struct {
 }
 
 type nodesResponse struct {
-	Nodes []Node `json:"nodes"`
-	Total int    `json:"total"`
+	Nodes   []Node `json:"nodes"`
+	HasMore *bool  `json:"has_more"` // missing from older versions
+}
+
+// more reports whether to ask for another page. CoreScope's "total" can be
+// just the size of this page, so it isn't used.
+func (r nodesResponse) more() bool {
+	if r.HasMore != nil {
+		return *r.HasMore
+	}
+	return len(r.Nodes) == pageLimit
 }
 
 // ReachLink mirrors one entry of CoreScope's GET /api/nodes/:pubkey/reach
@@ -77,35 +86,42 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 
 // FetchRepeaters fetches every role=repeater node, paginating as needed.
 func (c *Client) FetchRepeaters(ctx context.Context) ([]Node, error) {
+	return c.fetchNodes(ctx, "role=repeater&")
+}
+
+func (c *Client) fetchNodes(ctx context.Context, query string) ([]Node, error) {
 	var nodes []Node
-	offset := 0
 	for {
-		url := fmt.Sprintf("%s/api/nodes?role=repeater&limit=%d&offset=%d", c.BaseURL, pageLimit, offset)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		url := fmt.Sprintf("%s/api/nodes?%slimit=%d&offset=%d", c.BaseURL, query, pageLimit, len(nodes))
+		page, err := c.fetchNodePage(ctx, url)
 		if err != nil {
-			return nil, fmt.Errorf("corescope: building request for %s: %w", url, err)
-		}
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("corescope: fetching %s: %w", url, err)
-		}
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			return nil, fmt.Errorf("corescope: fetching %s: unexpected status %d", url, resp.StatusCode)
-		}
-		var page nodesResponse
-		err = json.NewDecoder(resp.Body).Decode(&page)
-		resp.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("corescope: decoding response from %s: %w", url, err)
+			return nil, err
 		}
 		nodes = append(nodes, page.Nodes...)
-		offset += len(page.Nodes)
-		if len(page.Nodes) == 0 || offset >= page.Total {
-			break
+		if len(page.Nodes) == 0 || !page.more() {
+			return nodes, nil
 		}
 	}
-	return nodes, nil
+}
+
+func (c *Client) fetchNodePage(ctx context.Context, url string) (nodesResponse, error) {
+	var page nodesResponse
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return page, fmt.Errorf("corescope: building request for %s: %w", url, err)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return page, fmt.Errorf("corescope: fetching %s: %w", url, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return page, fmt.Errorf("corescope: fetching %s: unexpected status %d", url, resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
+		return page, fmt.Errorf("corescope: decoding response from %s: %w", url, err)
+	}
+	return page, nil
 }
 
 // StatusError is a non-200 answer. Its text stays "status N", as before.
