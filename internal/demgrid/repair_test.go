@@ -28,9 +28,12 @@ func TestSuspectsFindsOnlyPartsWithASteepStep(t *testing.T) {
 	if len(got) != 1 || got[0] != (Part{X: 0, Y: 1}) {
 		t.Errorf("Suspects = %v, want only part 0,1", got)
 	}
-	// The same step covers more ground at zoom 10, so it's less steep
-	if got := Suspects(ground(20, map[[2]int]float32{{10, 70}: 110}), 10); got != nil {
-		t.Errorf("zoom 10: Suspects = %v, want none for a 90 m step", got)
+	// The same step covers less ground at zoom 12, so it's steeper
+	if got := Suspects(ground(20, map[[2]int]float32{{200, 200}: 60}), 12); len(got) != 1 {
+		t.Errorf("zoom 12: Suspects = %v, want one part for a 40 m step", got)
+	}
+	if got := Suspects(ground(20, map[[2]int]float32{{10, 70}: 571}), 10); got != nil {
+		t.Errorf("zoom 10: Suspects = %v, want none", got)
 	}
 	if got := Suspects(ground(20, map[[2]int]float32{{10, 70}: 571}), FineZoom); got != nil {
 		t.Errorf("Suspects = %v at the detailed level, want none", got)
@@ -59,6 +62,18 @@ func TestRepairRemovesFalseHillsAndKeepsCliffs(t *testing.T) {
 		if got := elev[10*tileSize+x]; got != want {
 			t.Fatalf("pixel %d is %v m, want %v", x, got, want)
 		}
+	}
+}
+
+// A different height that no steep step leads to is just another survey.
+func TestRepairLeavesGentleDifferences(t *testing.T) {
+	coarse := map[[2]int]float32{}
+	for i := 0; i < tileSize*tileSize; i++ {
+		coarse[[2]int{i % tileSize, i / tileSize}] = 85
+	}
+	elev := ground(0, coarse)
+	if n := Repair(elev, 11, Part{}, ground(13, nil)); n != 0 {
+		t.Errorf("Repair changed %d pixels, want none", n)
 	}
 }
 
