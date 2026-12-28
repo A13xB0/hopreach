@@ -82,8 +82,8 @@ func (s *searchArea) bestIn(c Place, squareKm, mastM float64) []spot {
 	return out
 }
 
-// cliff reports ground too steep to be real or to build on. The terrain tiles
-// have a few false spikes, which a search for high ground would head for.
+// cliff reports ground too steep to build on, or a false spike demgrid's
+// repair missed, which a search for high ground would head for.
 func (s *searchArea) cliff(at Place) bool {
 	const (
 		stepKm = 0.05
