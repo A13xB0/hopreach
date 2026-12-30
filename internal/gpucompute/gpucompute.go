@@ -40,8 +40,8 @@ type Backend struct {
 	// raw Vulkan reports maxStorageBufferRange/maxMemoryAllocationSize
 	// around 4GB, confirmed via vulkaninfo). A whole-Scotland elevation
 	// grid at higher DEM zooms routinely exceeds this per *buffer*, so it
-	// gets split across up to maxElevChunks separate bindings — see
-	// ComputeMargins — rather than working around it by not using the
+	// gets split across up to maxElevChunks separate bindings (see
+	// Terrain) rather than working around it by not using the
 	// GPU for large grids at all.
 	maxBufferSize uint64
 }
@@ -72,7 +72,7 @@ type gpuParams struct {
 	Zoom            float32
 	MinTileX        float32
 	MinTileY        float32
-	GridWidth       uint32
+	GridWidth       uint32 // the area this pass may read, in pixels
 	GridHeight      uint32
 	ImageWidth      uint32
 	ImageHeight     uint32
@@ -91,14 +91,12 @@ type gpuParams struct {
 	RxHeightM       float32
 	RowOffset       uint32
 	RowCount        uint32
-	// ElevRowsPerChunk: the elevation grid (grid_width x grid_height) is
-	// split into up to maxElevChunks row-bands, each its own GPU buffer
-	// binding — see the "Elevation grid, chunked" comment on
-	// ComputeMargins. Row r of the grid lives in chunk r /
-	// ElevRowsPerChunk, at local row r % ElevRowsPerChunk within that
-	// chunk's buffer.
-	ElevRowsPerChunk uint32
-	_pad0            uint32
+	// Where tiles sit in the terrain buffers, see Terrain.
+	SlotsWide   uint32
+	SlotsHigh   uint32
+	FirstSlotX  uint32 // slot column and row of the area's top left tile
+	FirstSlotY  uint32
+	SlotsPerBuf uint32
 }
 
 // gpuSite mirrors the WGSL Site struct (16 bytes, natural array stride).
@@ -372,15 +370,31 @@ func dispatchPixelBudget(numSites int) int {
 	return int(float64(targetPixelsPerDispatch) * float64(baselineSitesPerDispatch) / (float64(numSites) * dispatchSafetyFactor))
 }
 
-// ComputeMargins renders one whole coverage pass on the GPU, dispatched in
-// row-chunks (see targetPixelsPerDispatch) with the elevation grid uploaded
-// across up to MaxElevChunks buffer bindings (see the Backend.maxBufferSize
-// comment) — never trust its output without having first run Verify on be.
+// ComputeMargins renders one whole coverage pass on the GPU from a grid that is
+// already in memory. Never trust its output without having first run Verify on
+// be.
 func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progress func(done, total int)) ([]float32, error) {
+	terrain := NewTerrain(be)
+	defer terrain.Release()
+	area := demgrid.TileRange{Zoom: grid.Zoom, MinX: grid.MinTileX, MinY: grid.MinTileY, Wide: grid.TilesWide, High: grid.TilesHigh}
+	if _, err := terrain.Hold(area, grid.Tile); err != nil {
+		return nil, err
+	}
+	return terrain.ComputeMargins(area, sites, bounds, imageWidth, imageHeight, rangeKm, p, progress)
+}
+
+// ComputeMargins renders one coverage pass over terrain that Hold has already
+// loaded, dispatched in row-chunks (see targetPixelsPerDispatch). Heights
+// outside area aren't used, even if they are loaded.
+func (t *Terrain) ComputeMargins(area demgrid.TileRange, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progress func(done, total int)) ([]float32, error) {
+	be := t.be
 	baseParams := gpuParams{
-		Zoom: float32(grid.Zoom), MinTileX: float32(grid.MinTileX), MinTileY: float32(grid.MinTileY),
-		GridWidth: uint32(grid.Width), GridHeight: uint32(grid.Height),
-		ImageWidth: uint32(imageWidth), ImageHeight: uint32(imageHeight), NumSites: uint32(len(sites)),
+		Zoom: float32(area.Zoom), MinTileX: float32(area.MinX), MinTileY: float32(area.MinY),
+		GridWidth: uint32(area.Wide * tileSize), GridHeight: uint32(area.High * tileSize),
+		SlotsWide: uint32(t.wide), SlotsHigh: uint32(t.high),
+		FirstSlotX: uint32(area.MinX % t.wide), FirstSlotY: uint32(area.MinY % t.high),
+		SlotsPerBuf: slotsPerBuf,
+		ImageWidth:  uint32(imageWidth), ImageHeight: uint32(imageHeight), NumSites: uint32(len(sites)),
 		BoundsSouth: float32(bounds.South), BoundsNorth: float32(bounds.North),
 		BoundsWest: float32(bounds.West), BoundsEast: float32(bounds.East),
 		RangeKm: float32(rangeKm), FrequencyMHz: float32(p.FrequencyMHz),
@@ -406,61 +420,6 @@ func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, b
 		return nil, fmt.Errorf("params buffer: %w", err)
 	}
 	defer paramsBuf.Release()
-
-	// Elevation grid, chunked: a whole-Scotland grid at higher DEM zooms
-	// can exceed WebGPU's ~2GB per-buffer ceiling (see the maxBufferSize
-	// comment on gpuBackend), so it's split by row into up to
-	// maxElevChunks separate bindings instead of avoiding the GPU for
-	// large grids entirely. Row r of the grid lives in chunk r/rowsPerChunk
-	// at local row r%rowsPerChunk — mirrored in the WGSL elev_at() below.
-	rowsPerChunk := elevChunkBudgetBytes / (grid.Width * 4)
-	if rowsPerChunk < 1 {
-		rowsPerChunk = 1
-	}
-	if rowsPerChunk > grid.Height {
-		rowsPerChunk = grid.Height
-	}
-	numElevChunks := (grid.Height + rowsPerChunk - 1) / rowsPerChunk
-	if numElevChunks > maxElevChunks {
-		return nil, fmt.Errorf("elevation grid needs %d chunks of ~%dMB, only %d supported (grid %dx%d) — lower coverage.precision_dem_zoom", numElevChunks, elevChunkBudgetBytes/1_000_000, maxElevChunks, grid.Width, grid.Height)
-	}
-
-	elevBufs := make([]*wgpu.Buffer, maxElevChunks)
-	elevBufSizes := make([]uint64, maxElevChunks)
-	for i := 0; i < maxElevChunks; i++ {
-		var contents []byte
-		if i < numElevChunks {
-			rowStart := i * rowsPerChunk
-			rowEnd := rowStart + rowsPerChunk
-			if rowEnd > grid.Height {
-				rowEnd = grid.Height
-			}
-			contents = gpujob.Float32ToBytesLE(grid.Elev[rowStart*grid.Width : rowEnd*grid.Width])
-		} else {
-			// Unused chunk slot: the fixed bind group layout always
-			// expects maxElevChunks bindings, so pad with a harmless tiny
-			// buffer. The shader never indexes into it — row/rowsPerChunk
-			// never reaches an unused chunk index for a valid grid row.
-			contents = make([]byte, 4)
-		}
-		buf, err := be.device.CreateBufferInit(&wgpu.BufferInitDescriptor{
-			Label: fmt.Sprintf("elev-chunk-%d", i), Contents: contents, Usage: wgpu.BufferUsage_Storage | wgpu.BufferUsage_CopyDst,
-		})
-		if err != nil {
-			for j := 0; j < i; j++ {
-				elevBufs[j].Release()
-			}
-			return nil, fmt.Errorf("elev chunk %d buffer: %w", i, err)
-		}
-		elevBufs[i] = buf
-		elevBufSizes[i] = uint64(len(contents))
-	}
-	defer func() {
-		for _, buf := range elevBufs {
-			buf.Release()
-		}
-	}()
-	baseParams.ElevRowsPerChunk = uint32(rowsPerChunk)
 
 	sitesBuf, err := be.device.CreateBufferInit(&wgpu.BufferInitDescriptor{
 		Label: "sites", Contents: sitesToBytes(gpuSites), Usage: wgpu.BufferUsage_Storage | wgpu.BufferUsage_CopyDst,
@@ -509,7 +468,7 @@ func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, b
 	bgEntries := make([]wgpu.BindGroupEntry, 0, maxElevChunks+3)
 	bgEntries = append(bgEntries, wgpu.BindGroupEntry{Binding: 0, Buffer: paramsBuf, Size: paramsBufSize})
 	for i := 0; i < maxElevChunks; i++ {
-		bgEntries = append(bgEntries, wgpu.BindGroupEntry{Binding: uint32(1 + i), Buffer: elevBufs[i], Size: elevBufSizes[i]})
+		bgEntries = append(bgEntries, wgpu.BindGroupEntry{Binding: uint32(1 + i), Buffer: t.bufs[i], Size: t.bufs[i].GetSize()})
 	}
 	bgEntries = append(bgEntries,
 		wgpu.BindGroupEntry{Binding: elevSitesBinding, Buffer: sitesBuf, Size: uint64(len(gpuSites) * 16)},
@@ -674,7 +633,7 @@ func structToBytes(p gpuParams) []byte {
 	vals := []float32{
 		p.Zoom, p.MinTileX, p.MinTileY,
 	}
-	b := make([]byte, 0, 96)
+	b := make([]byte, 0, 108)
 	for _, v := range vals {
 		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(v))
 	}
@@ -692,8 +651,9 @@ func structToBytes(p gpuParams) []byte {
 	}
 	b = binary.LittleEndian.AppendUint32(b, p.RowOffset)
 	b = binary.LittleEndian.AppendUint32(b, p.RowCount)
-	b = binary.LittleEndian.AppendUint32(b, p.ElevRowsPerChunk)
-	b = binary.LittleEndian.AppendUint32(b, p._pad0)
+	for _, v := range []uint32{p.SlotsWide, p.SlotsHigh, p.FirstSlotX, p.FirstSlotY, p.SlotsPerBuf} {
+		b = binary.LittleEndian.AppendUint32(b, v)
+	}
 	return b
 }
 
@@ -721,7 +681,11 @@ struct Params {
 	rx_height_m: f32,
 	row_offset: u32,
 	row_count: u32,
-	elev_rows_per_chunk: u32,
+	slots_wide: u32,
+	slots_high: u32,
+	first_slot_x: u32,
+	first_slot_y: u32,
+	slots_per_buf: u32,
 };
 
 struct Site {
@@ -732,11 +696,8 @@ struct Site {
 };
 
 @group(0) @binding(0) var<storage, read> params: Params;
-// Elevation grid, chunked across up to 16 bindings — WebGPU caps any
-// single buffer around 2GB, well under what a whole-Scotland grid needs
-// at higher DEM zooms. Row r lives in chunk r/elev_rows_per_chunk, at
-// local row r%elev_rows_per_chunk within that chunk — see elev_at below
-// and the matching Go-side chunking in computeMarginsGPU.
+// Terrain tiles, in the slots Terrain gave them. Up to 16 buffers, as WebGPU
+// limits one to about 2GB.
 @group(0) @binding(1) var<storage, read> elev0: array<f32>;
 @group(0) @binding(2) var<storage, read> elev1: array<f32>;
 @group(0) @binding(3) var<storage, read> elev2: array<f32>;
@@ -757,9 +718,14 @@ struct Site {
 @group(0) @binding(18) var<storage, read_write> margins: array<f32>;
 
 fn elev_at(row: u32, col: u32) -> f32 {
-	let chunk = row / params.elev_rows_per_chunk;
-	let local_row = row % params.elev_rows_per_chunk;
-	let idx = local_row * params.grid_width + col;
+	// Slots wrap round, so the area can start in the middle of them.
+	var slot_x = params.first_slot_x + (col >> 8u);
+	if (slot_x >= params.slots_wide) { slot_x = slot_x - params.slots_wide; }
+	var slot_y = params.first_slot_y + (row >> 8u);
+	if (slot_y >= params.slots_high) { slot_y = slot_y - params.slots_high; }
+	let slot = slot_y * params.slots_wide + slot_x;
+	let chunk = slot / params.slots_per_buf;
+	let idx = (slot % params.slots_per_buf) * 65536u + (row & 255u) * 256u + (col & 255u);
 	if (chunk == 0u) { return elev0[idx]; }
 	if (chunk == 1u) { return elev1[idx]; }
 	if (chunk == 2u) { return elev2[idx]; }
