@@ -157,6 +157,7 @@ func jsCreateGrid(this js.Value, args []js.Value) any {
 	for i := range elev {
 		elev[i] = math.Float32frombits(binary.LittleEndian.Uint32(buf[i*4:]))
 	}
+	demgrid.FillSea(elev)
 
 	grid, err := demgrid.NewFromElev(zoom, minTileX, minTileY, tilesWide, tilesHigh, elev)
 	if err != nil {

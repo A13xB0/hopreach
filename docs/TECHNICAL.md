@@ -134,6 +134,8 @@ This is real per-path terrain analysis, not a density heuristic:
    Tiles at zoom 11 and 12 have a few false hills and holes, so any very steep step
    is checked against zoom 13 and corrected where the two disagree. Real
    cliffs are in both, and stay.
+   The sea comes as seabed depth in most places and 0 in others, so anything
+   below sea level is raised to 0. That includes land below sea level.
 2. **Per-repeater siting.** Each repeater's transmit height = its ground
    elevation (read straight from the grid) + `propagation.antenna_height_m`
    (default 1m — most repeaters are not on proper masts, window/balcony/
