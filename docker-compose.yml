@@ -51,8 +51,7 @@ services:
     # /proc/meminfo — confirmed in production: a 2GB LXC's Docker container
     # saw a nested host's ~65GB instead). Setting an explicit limit here
     # makes it show up correctly in the container's own cgroup accounting,
-    # which coverage.precision_chunk_budget_mb's auto-sizing (see
-    # internal/sysinfo) checks before ever falling back to /proc/meminfo.
+    # which internal/sysinfo checks before ever falling back to /proc/meminfo.
     # mem_limit: "1800m"
 
 volumes:

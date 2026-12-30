@@ -39,7 +39,7 @@ func TestMovedTerrainMatchesFresh(t *testing.T) {
 	want := []int{6 * 5, 2 * 5, 2 * 6, 2 * 5} // tiles each move has to load
 	for i, at := range [][2]int{{1000, 600}, {1002, 600}, {1002, 602}, {1000, 602}} {
 		area := demgrid.TileRange{Zoom: 11, MinX: at[0], MinY: at[1], Wide: 6, High: 5}
-		loaded, err := kept.Hold(area, hillTile)
+		loaded, _, err := kept.Hold(area, hillTile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +53,7 @@ func TestMovedTerrainMatchesFresh(t *testing.T) {
 		sites := []propagation.Site{{Lat: (b.North + b.South) / 2, Lon: (b.West + b.East) / 2, TxHeightM: 260}, {Lat: b.South, Lon: b.East, TxHeightM: 240}}
 
 		fresh := NewTerrain(be)
-		if _, err := fresh.Hold(area, hillTile); err != nil {
+		if _, _, err := fresh.Hold(area, hillTile); err != nil {
 			t.Fatal(err)
 		}
 		a, err := kept.ComputeMargins(area, sites, b, 64, 48, 60, p, nil)
@@ -85,16 +85,16 @@ func TestFailedTileIsAskedForAgain(t *testing.T) {
 	kept := NewTerrain(be)
 	defer kept.Release()
 	area := demgrid.TileRange{Zoom: 11, MinX: 10, MinY: 10, Wide: 2, High: 2}
-	if _, err := kept.Hold(area, func(tx, ty int) ([]float32, error) {
+	if _, missing, err := kept.Hold(area, func(tx, ty int) ([]float32, error) {
 		if tx == 11 && ty == 10 {
 			return nil, errors.New("offline")
 		}
 		return hillTile(tx, ty)
-	}); err != nil {
-		t.Fatal(err)
+	}); err != nil || missing != 1 {
+		t.Fatalf("missing %d tiles (%v), want 1", missing, err)
 	}
 	for _, want := range []int{1, 0} {
-		if loaded, err := kept.Hold(area, hillTile); err != nil || loaded != want {
+		if loaded, _, err := kept.Hold(area, hillTile); err != nil || loaded != want {
 			t.Errorf("loaded %d tiles (%v), want %d", loaded, err, want)
 		}
 	}

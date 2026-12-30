@@ -377,7 +377,7 @@ func ComputeMargins(be *Backend, grid *demgrid.Grid, sites []propagation.Site, b
 	terrain := NewTerrain(be)
 	defer terrain.Release()
 	area := demgrid.TileRange{Zoom: grid.Zoom, MinX: grid.MinTileX, MinY: grid.MinTileY, Wide: grid.TilesWide, High: grid.TilesHigh}
-	if _, err := terrain.Hold(area, grid.Tile); err != nil {
+	if _, _, err := terrain.Hold(area, grid.Tile); err != nil {
 		return nil, err
 	}
 	return terrain.ComputeMargins(area, sites, bounds, imageWidth, imageHeight, rangeKm, p, progress)

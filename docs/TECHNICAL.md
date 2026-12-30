@@ -282,18 +282,15 @@ always uses CPU — zero risk, zero behaviour change.
 
 Measured on a mid-range discrete GPU (AMD RX 5700 XT): roughly 50x faster
 than CPU for the same raster, including at `coverage.precision_dem_zoom`'s
-full default (13). A single geographic tile's elevation grid (see
-"Map detail" above) can still exceed WebGPU's own ~2GB single-buffer ceiling
-(an API/spec limit baked into `wgpu-native` even for this native,
-non-browser build — confirmed via `vulkaninfo` that the actual Vulkan
-device supports far more) depending on the auto-sized memory budget, so
-it's uploaded across multiple buffer bindings (`internal/gpucompute`)
-rather than avoiding the GPU for large tiles. A few other real failure
+full default (13). The terrain is uploaded across multiple buffer bindings
+(`internal/gpucompute`), since WebGPU limits one buffer to about 2GB, and
+stays on the GPU between repeaters so only the part that's new is sent.
+A few other real failure
 modes turned up and were fixed during development, worth knowing about if
 you're tuning `coverage.precision_dem_zoom` / `coverage.precision_supersample`
-/ `coverage.precision_chunk_budget_mb` further: large dispatches are
+further: large dispatches are
 internally split into small row-chunks, scaled down further for a
-site-dense tile (the shader loops over every site for every pixel, so a
+site-dense pass (the shader loops over every site for every pixel, so a
 cluster of repeaters costs far more per pixel than a sparse area), so a
 single GPU submission never runs long enough to trip the driver's own
 hang-detection watchdog (crossing that threshold aborts the whole process
@@ -440,21 +437,18 @@ tiles and are compute-only.
 
 The Precision elevation grid at the default zoom (13) needs ~22,700 tiles on
 first run for all of Scotland (a few GB on disk, cached in the
-`hopreach-dem-cache` volume afterwards). It's never all loaded into memory at
-once: Precision/Calibrated Precision are computed in geographic tiles, each
-loading only its own (much smaller) slice of that grid before moving on,
-sized against whichever box will actually load most tiles' terrain — a
-connected remote GPU worker's real available memory (with extra headroom
-for its own per-job overhead beyond the terrain grid alone), since that
-grid is never loaded on this process's own box at all while a worker is
-handling a tile, or this process's own available memory if there's no
-worker. A tile that can't actually reach the remote worker re-splits itself
-down to this process's own (typically much smaller) memory budget right at
-that point. `coverage.precision_chunk_budget_mb` in `config.example.yaml`
-overrides all of this auto-sizing with one fixed value if it ever picks
-something your setup doesn't like. `coverage.precision_dem_zoom` there also
-has reference points for
-lighter/heavier zoom settings.
+`hopreach-dem-cache` volume afterwards). It's never all loaded at once: only
+the terrain around the repeater being drawn is.
+
+Each repeater's own Precision coverage is kept, in `layers` inside
+`terrain.dem_cache_dir`, and the map is made by laying them over each other.
+So after the first run only new and moved repeaters are drawn. Changing the
+propagation settings, or the map growing by more than about 15%, draws them
+all again. Layers no map has used for three days are deleted. Deleting the
+folder is safe: the next run draws everything.
+
+`config.example.yaml` has reference points for lighter/heavier
+`coverage.precision_dem_zoom` settings.
 
 If this container runs on a host whose own real memory ceiling isn't a
 constant the container can see for itself (e.g. Docker inside a VM/LXC with

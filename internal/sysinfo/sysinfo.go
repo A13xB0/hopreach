@@ -169,8 +169,7 @@ const goMemLimitFraction = 0.75
 // an LXC/VM). Without this, Go's garbage collector only triggers on its
 // default heap-doubling schedule, with no awareness of the container's real
 // ceiling at all — confirmed in production: a real Precision-tier pass's
-// large-but-individually-modest buffers (see compute.Engine.MarginsChunked)
-// still drove the container to an OOM kill whose cgroup memory.peak landed
+// large-but-individually-modest buffers still drove the container to an OOM kill whose cgroup memory.peak landed
 // within 4KB of its exact memory.max, even after those buffers were
 // shrunk from whole-region to per-tile — because nothing was telling the
 // GC to reclaim proactively as usage approached that ceiling rather than
