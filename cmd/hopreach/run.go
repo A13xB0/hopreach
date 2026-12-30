@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -131,31 +130,6 @@ func scopeSlug(name string) string {
 		}
 	}
 	return b.String()
-}
-
-// loadLocalGrid loads a small demgrid covering just the given points
-// (padded slightly for bilinear interpolation neighbours), for one-off
-// ground-elevation lookups at a specific point — e.g. Precision-zoom site
-// heights. Deliberately not the same grid used for a coverage raster
-// itself: that's now loaded in geographic bands by
-// coverage.RasterSupersampledChunked instead, since a whole-region grid at
-// the Precision tier's DEM zoom can run into several GB (see
-// compute.Engine.MarginsChunked), while the handful of points this is
-// called with cover a tiny fraction of that area.
-func loadLocalGrid(points []coverage.Point, zoom int, cacheDir, tileURLBase string, client *http.Client) (*demgrid.Grid, error) {
-	b := propagation.Bounds{South: points[0].Lat, North: points[0].Lat, West: points[0].Lon, East: points[0].Lon}
-	for _, pt := range points[1:] {
-		b.South = math.Min(b.South, pt.Lat)
-		b.North = math.Max(b.North, pt.Lat)
-		b.West = math.Min(b.West, pt.Lon)
-		b.East = math.Max(b.East, pt.Lon)
-	}
-	const padDeg = 0.02 // a couple of km either side, enough for bilinear interpolation neighbours at any DEM zoom this project uses
-	b.South -= padDeg
-	b.North += padDeg
-	b.West -= padDeg
-	b.East += padDeg
-	return demgrid.Load(demgrid.Bounds{South: b.South, North: b.North, West: b.West, East: b.East}, zoom, cacheDir, tileURLBase, client, nil)
 }
 
 // analyticsPath joins name onto the sibling "analytics" directory next to
@@ -695,29 +669,22 @@ func run(cfg appConfig) (err error) {
 		// remote GPU worker in production. coverage.RasterSupersampledChunked
 		// loads it in geographic tiles instead (see
 		// compute.Engine.MarginsChunked), each released before the next
-		// starts. Site ground heights still need one point lookup each —
-		// loadLocalGrid below covers just the repeaters themselves, not the
-		// whole region, since that's a tiny fraction of the area.
+		// starts. Site ground heights only need the tile each one is on.
 		if precisionAllowed || calibratedPrecisionAllowed {
-			sitePoints := make([]coverage.Point, 0, len(selected)+len(calibratedSites))
-			for _, n := range selected {
-				sitePoints = append(sitePoints, coverage.Point{Lat: *n.Lat, Lon: *n.Lon})
-			}
-			for _, s := range calibratedSites {
-				sitePoints = append(sitePoints, coverage.Point{Lat: s.Lat, Lon: s.Lon})
-			}
-			prog.Update("loading_precision_terrain", 0, 1, "Fetching high-resolution elevation tiles for repeater sites")
-			siteGrid, err := loadLocalGrid(sitePoints, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient)
-			if err != nil {
-				prog.Update("error", 0, 0, err.Error())
-				return err
+			prog.Update("loading_precision_terrain", 0, 1, "Reading ground heights at repeater sites")
+			groundAt := func(lat, lon float64) (float64, error) {
+				return demgrid.HeightAt(lat, lon, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient)
 			}
 
 			if precisionAllowed {
 				tierStart := time.Now()
 				precisionSites := make([]propagation.Site, len(selected))
 				for i, n := range selected {
-					groundM := siteGrid.At(*n.Lat, *n.Lon)
+					groundM, err := groundAt(*n.Lat, *n.Lon)
+					if err != nil {
+						prog.Update("error", 0, 0, err.Error())
+						return err
+					}
 					precisionSites[i] = propagation.Site{
 						Lat:       *n.Lat,
 						Lon:       *n.Lon,
@@ -731,7 +698,6 @@ func run(cfg appConfig) (err error) {
 						prog.Update("computing_coverage_precision", done, total, fmt.Sprintf("Computing precision coverage: %d%%", done*100/total))
 					})
 				if err != nil {
-					siteGrid.Close()
 					prog.Update("error", 0, 0, err.Error())
 					recordTier("precision", tierStart, err)
 					return err
@@ -740,7 +706,6 @@ func run(cfg appConfig) (err error) {
 				if err := writeTier("coverage-precision", precisionImg,
 					"Same model and reported positions as Standard, rendered at a much higher pixel resolution for a sharper result.",
 					func(cm *coverageMeta) { m.Coverage.Precision = cm }); err != nil {
-					siteGrid.Close()
 					prog.Update("error", 0, 0, err.Error())
 					recordTier("precision", tierStart, err)
 					return err
@@ -752,7 +717,11 @@ func run(cfg appConfig) (err error) {
 				tierStart := time.Now()
 				precisionCalibratedSites := make([]propagation.Site, len(selected))
 				for i := range selected {
-					groundM := siteGrid.At(calibratedSites[i].Lat, calibratedSites[i].Lon)
+					groundM, err := groundAt(calibratedSites[i].Lat, calibratedSites[i].Lon)
+					if err != nil {
+						prog.Update("error", 0, 0, err.Error())
+						return err
+					}
 					precisionCalibratedSites[i] = propagation.Site{
 						Lat:       calibratedSites[i].Lat,
 						Lon:       calibratedSites[i].Lon,
@@ -760,7 +729,6 @@ func run(cfg appConfig) (err error) {
 						TxHeightM: groundM + cfg.propagation.AntennaHeightM,
 					}
 				}
-				siteGrid.Close()
 				prog.Update("computing_coverage_calibrated_precision", 0, 1, "Computing high-resolution coverage from calibrated positions")
 				calibratedPrecisionRaster, err := coverage.RasterSupersampledChunked(engine, bounds, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient, precisionCalibratedSites, cfg.coveragePrecisionWidth, cfg.coveragePrecisionSupersample, cfg.propagation, cfg.coverageMaxAlpha,
 					func(done, total int) {
@@ -780,8 +748,6 @@ func run(cfg appConfig) (err error) {
 					return err
 				}
 				recordTier("calibrated_precision", tierStart, nil)
-			} else {
-				siteGrid.Close()
 			}
 		}
 	}
