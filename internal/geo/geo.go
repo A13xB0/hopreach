@@ -62,7 +62,7 @@ func pointInPolygon(pt point, rings [][]point) bool {
 type Boundary struct {
 	polygons [][][]point
 	// scopedOnly holds the areas marked "scoped_only": true, which take only
-	// repeaters with a scope of their own. They aren't in polygons.
+	// scoped repeaters. They aren't in polygons.
 	scopedOnly [][][]point
 }
 
@@ -73,7 +73,7 @@ func (b Boundary) Contains(lat, lon float64) bool {
 }
 
 // Takes reports whether a repeater at (lat, lon) belongs: inside the
-// boundary, and with a scope of its own where the area asks for one.
+// boundary, and scoped where the area asks for that.
 func (b Boundary) Takes(lat, lon float64, scoped bool) bool {
 	return anyContains(b.polygons, lat, lon) || scoped && anyContains(b.scopedOnly, lat, lon)
 }

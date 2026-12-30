@@ -61,7 +61,7 @@ region:
   # over boundary_url if both are set. Both empty (default): use the
   # embedded Scotland boundary.
   # Give a Feature the property "scoped_only": true to keep only repeaters
-  # with a default_scope in that area.
+  # there that have a default_scope or were seen passing on scoped traffic.
   boundary_path: ""
   # Alternative to boundary_path: download a boundary GeoJSON from a URL
   # instead (cached under terrain.dem_cache_dir/boundary after the first
