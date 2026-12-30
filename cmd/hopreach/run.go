@@ -35,7 +35,7 @@ func selectRepeaters(nodes []meshsource.Node, region geo.Boundary, cfg appConfig
 		if n.Lat == nil || n.Lon == nil {
 			continue
 		}
-		if !region.Contains(*n.Lat, *n.Lon) {
+		if !region.Takes(*n.Lat, *n.Lon, n.DefaultScope != "") {
 			continue
 		}
 		if cfg.requiredScope != "" {
