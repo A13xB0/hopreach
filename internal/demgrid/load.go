@@ -139,6 +139,18 @@ func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client,
 	return grid, nil
 }
 
+// HeightAt returns the ground height at one point, loading only the tiles
+// around it.
+func HeightAt(lat, lon float64, zoom int, cacheDir, tileURLBase string, client *http.Client) (float64, error) {
+	pixel := 360 / math.Exp2(float64(zoom)) / tileSize // the height is worked out from its neighbours
+	g, err := Load(Bounds{South: lat - pixel, North: lat + pixel, West: lon - pixel, East: lon + pixel}, zoom, cacheDir, tileURLBase, client, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer g.Close()
+	return g.At(lat, lon), nil
+}
+
 // repairTile checks a tile's steep steps, fetching only the detailed tiles that
 // cover them. Without one, that part is left as it was.
 func repairTile(elev []float32, tx, ty, zoom int, cacheDir, tileURLBase string, client *http.Client) {
