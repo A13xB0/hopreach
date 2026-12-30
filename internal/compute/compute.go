@@ -14,6 +14,7 @@
 package compute
 
 import (
+	"errors"
 	"log"
 	"math"
 	"sync"
@@ -51,6 +52,9 @@ type Engine struct {
 	// terrain is what Layer has on the local GPU, kept from one repeater to
 	// the next.
 	terrain *gpucompute.Terrain
+
+	// gpuOnly stops passes falling back to the CPU: see SetGPUOnly.
+	gpuOnly bool
 }
 
 // New returns an unconfigured Engine. Call Setup (and optionally SetRemote,
@@ -73,6 +77,14 @@ func (e *Engine) SetRemote(brokerAddr, demTileURLBase string) {
 	e.brokerAddr = brokerAddr
 	e.demTileURLBase = demTileURLBase
 }
+
+// ErrNoGPU means a pass that may only run on a GPU couldn't.
+var ErrNoGPU = errors.New("no GPU could do this")
+
+// SetGPUOnly says whether the passes that follow must run on a GPU. If so, a
+// remote GPU that fails is tried again, and then the pass returns ErrNoGPU
+// instead of falling back to the CPU.
+func (e *Engine) SetGPUOnly(only bool) { e.gpuOnly = only }
 
 func (e *Engine) reportBackend(label string) {
 	if e.progress != nil {
@@ -140,10 +152,11 @@ func (e *Engine) LocalAdapterID() string {
 // then a connected remote GPU worker (if configured), then CPU. Each
 // failure falls through to the next exactly like the original local-GPU-
 // only fallback did — no change to that trust model, just one more rung
-// before giving up on GPU entirely. Errors are only fatal when mode "gpu"
+// before giving up on GPU entirely, unless SetGPUOnly rules the CPU out.
+// Errors are only fatal when mode "gpu"
 // was forced via Setup (local GPU only; a forced-GPU config doesn't apply
 // to the optional remote path).
-func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progressFn func(done, total int)) []float32 {
+func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progressFn func(done, total int)) ([]float32, error) {
 	if e.localBE != nil {
 		// The elevation grid is uploaded in row-chunks, so WebGPU's ~2GB
 		// single-buffer ceiling isn't a reason to avoid the GPU by itself —
@@ -168,13 +181,13 @@ func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds pr
 				if progressFn != nil {
 					progressFn(imageHeight, imageHeight)
 				}
-				return margins
+				return margins, nil
 			}
 			if e.forced {
 				log.Fatalf("coverage: GPU dispatch failed (gpu.mode=gpu, not falling back): %v", err)
 			}
 			e.gpuLogOnce.Do(func() {
-				log.Printf("coverage: GPU dispatch failed, falling back to CPU for this and future passes: %v", err)
+				log.Printf("coverage: GPU dispatch failed, not using it again this run: %v", err)
 			})
 			e.localBE = nil // don't keep retrying a backend that just failed
 		}
@@ -182,20 +195,23 @@ func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds pr
 
 	if e.remoteConfigured() {
 		e.reportBackend("remote_gpu")
-		margins, _, err := e.marginsRemote(gpujob.Job{
+		margins, _, err := e.marginsRemoteRetrying(gpujob.Job{
 			Sites: sites, Bounds: bounds, DemBounds: padBounds(bounds, rangeKm), DemZoom: grid.Zoom,
 			ImageWidth: imageWidth, ImageHeight: imageHeight, RangeKm: rangeKm, Propagation: p,
 		}, progressFn)
 		if err == nil {
-			return margins
+			return margins, nil
 		}
 		e.remoteLogOnce.Do(func() {
-			log.Printf("coverage: remote GPU worker dispatch failed, falling back to CPU for this pass: %v", err)
+			log.Printf("coverage: remote GPU worker dispatch failed: %v", err)
 		})
 	}
 
+	if e.gpuOnly {
+		return nil, ErrNoGPU
+	}
 	e.reportBackend("cpu")
-	return propagation.ComputeMarginsCPU(grid, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn)
+	return propagation.ComputeMarginsCPU(grid, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn), nil
 }
 
 // padBounds expands b by rangeKm in every direction, so a site or path near the

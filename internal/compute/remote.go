@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -50,6 +51,25 @@ func (e *Engine) nextJobID() string {
 // frequent enough to feel live in the UI, infrequent enough that polling
 // itself is never a meaningful cost next to an actual coverage pass.
 const remoteProgressPollInterval = 500 * time.Millisecond
+
+// remoteTries and remoteRetryWait give a worker that dropped out time to
+// reconnect.
+const remoteTries = 4
+
+var remoteRetryWait = 20 * time.Second
+
+// marginsRemoteRetrying is marginsRemote, tried again if there is no CPU to
+// fall back to.
+func (e *Engine) marginsRemoteRetrying(job gpujob.Job, progressFn func(done, total int)) (margins []float32, missingTiles int, err error) {
+	for try := 1; ; try++ {
+		margins, missingTiles, err = e.marginsRemote(job, progressFn)
+		if err == nil || !e.gpuOnly || try == remoteTries {
+			return margins, missingTiles, err
+		}
+		log.Printf("coverage: remote GPU try %d of %d failed: %v", try, remoteTries, err)
+		time.Sleep(remoteRetryWait)
+	}
+}
 
 // marginsRemote submits one whole coverage pass to the broker and blocks
 // until the result arrives (or the broker's own job timeout fires and it

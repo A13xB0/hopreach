@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -505,6 +506,17 @@ func run(cfg appConfig) (err error) {
 		tierRecords = append(tierRecords, tr)
 	}
 
+	// keepOldMap reports whether a tier failed only for want of a GPU, in which
+	// case its last map stays and the run carries on.
+	keepOldMap := func(name string, start time.Time, terr error) bool {
+		if !errors.Is(terr, compute.ErrNoGPU) {
+			return false
+		}
+		log.Printf("coverage: the GPU was lost during the %s map, so keeping the last one", name)
+		recordTier(name, start, terr)
+		return true
+	}
+
 	// shouldComputeTier reports whether a tier needs recomputing: either
 	// forceAllTiers is set (the blunt "ignore freshness entirely"
 	// override — see its own doc comment on appConfig), or the tier's
@@ -522,19 +534,22 @@ func run(cfg appConfig) (err error) {
 		if gpuOK && shouldComputeTier(m.Coverage.Standard) {
 			tierStart := time.Now()
 			prog.Update("computing_coverage", 0, 1, "Computing terrain-aware coverage")
-			raster := coverage.Raster(engine, grid, sites, bounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha,
+			engine.SetGPUOnly(cfg.standardRequiresGPU)
+			raster, err := coverage.Raster(engine, grid, sites, bounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha,
 				func(done, total int) {
 					prog.Update("computing_coverage", done, total, fmt.Sprintf("Computing coverage: row %d/%d", done, total))
 				})
-			img := &imageResult{raster: raster, bounds: bounds}
-			if err := writeTier("coverage", img,
-				"Terrain-aware estimate: free-space path loss + single-knife-edge diffraction over real elevation data (earth curvature included). Does not model foliage or buildings, and assumes one dominant obstruction per path.",
-				func(cm *coverageMeta) { m.Coverage.Standard = cm }); err != nil {
-				prog.Update("error", 0, 0, err.Error())
-				recordTier("standard", tierStart, err)
-				return err
+			if !keepOldMap("standard", tierStart, err) {
+				img := &imageResult{raster: raster, bounds: bounds}
+				if err := writeTier("coverage", img,
+					"Terrain-aware estimate: free-space path loss + single-knife-edge diffraction over real elevation data (earth curvature included). Does not model foliage or buildings, and assumes one dominant obstruction per path.",
+					func(cm *coverageMeta) { m.Coverage.Standard = cm }); err != nil {
+					prog.Update("error", 0, 0, err.Error())
+					recordTier("standard", tierStart, err)
+					return err
+				}
+				recordTier("standard", tierStart, nil)
 			}
-			recordTier("standard", tierStart, nil)
 		} else if !gpuOK {
 			log.Printf("coverage: coverage.standard_requires_gpu=true but no GPU (local or remote) is available — skipping standard coverage raster")
 		} else {
@@ -557,6 +572,8 @@ func run(cfg appConfig) (err error) {
 		if scopesAvailable && len(knownRegionNames) > 0 {
 			if !cfg.standardRequiresGPU || engine.Available() {
 				tierStart := time.Now()
+				engine.SetGPUOnly(cfg.standardRequiresGPU)
+				lostGPU := false
 				for i, scopeName := range knownRegionNames {
 					prog.Update("computing_scope_coverage", i, len(knownRegionNames), fmt.Sprintf("Computing per-scope coverage (%d/%d): %s", i+1, len(knownRegionNames), scopeName))
 
@@ -579,7 +596,10 @@ func run(cfg appConfig) (err error) {
 					if !ok {
 						continue
 					}
-					scopeRaster := coverage.Raster(engine, grid, scopeSites, scopeBounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha, nil)
+					scopeRaster, err := coverage.Raster(engine, grid, scopeSites, scopeBounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha, nil)
+					if lostGPU = keepOldMap("scope_coverage", tierStart, err); lostGPU {
+						break
+					}
 					tiles, err := coverage.WriteTiles(cfg.outputDir, "coverage-scope-"+scopeSlug(scopeName), scopeRaster, scopeBounds)
 					if err != nil {
 						prog.Update("error", 0, 0, err.Error())
@@ -597,8 +617,10 @@ func run(cfg appConfig) (err error) {
 						return fmt.Errorf("writing %s: %w", metaPath, err)
 					}
 				}
-				prog.Update("computing_scope_coverage", len(knownRegionNames), len(knownRegionNames), fmt.Sprintf("Computed coverage for %d region(s)", len(knownRegionNames)))
-				recordTier("scope_coverage", tierStart, nil)
+				if !lostGPU {
+					prog.Update("computing_scope_coverage", len(knownRegionNames), len(knownRegionNames), fmt.Sprintf("Computed coverage for %d region(s)", len(knownRegionNames)))
+					recordTier("scope_coverage", tierStart, nil)
+				}
 			} else {
 				log.Printf("coverage: coverage.standard_requires_gpu=true but no GPU (local or remote) is available — skipping per-scope coverage rasters")
 			}
@@ -614,19 +636,22 @@ func run(cfg appConfig) (err error) {
 		if calibratedGpuOK && shouldComputeTier(m.Coverage.Calibrated) {
 			tierStart := time.Now()
 			prog.Update("computing_coverage_calibrated", 0, 1, "Computing coverage from calibrated positions")
-			calibratedRaster := coverage.Raster(engine, grid, calibratedSites, bounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha,
+			engine.SetGPUOnly(cfg.calibratedRequiresGPU)
+			calibratedRaster, err := coverage.Raster(engine, grid, calibratedSites, bounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha,
 				func(done, total int) {
 					prog.Update("computing_coverage_calibrated", done, total, fmt.Sprintf("Computing calibrated coverage: row %d/%d", done, total))
 				})
-			calibratedImg := &imageResult{raster: calibratedRaster, bounds: bounds}
-			if err := writeTier("coverage-calibrated", calibratedImg,
-				"As above, but positions are nudged (within a bounded radius) toward wherever the terrain model best explains each repeater's actually-observed reach data. See each repeater's calibration_offset_m/calibration_score_before/calibration_score_after properties.",
-				func(cm *coverageMeta) { m.Coverage.Calibrated = cm }); err != nil {
-				prog.Update("error", 0, 0, err.Error())
-				recordTier("calibrated", tierStart, err)
-				return err
+			if !keepOldMap("calibrated", tierStart, err) {
+				calibratedImg := &imageResult{raster: calibratedRaster, bounds: bounds}
+				if err := writeTier("coverage-calibrated", calibratedImg,
+					"As above, but positions are nudged (within a bounded radius) toward wherever the terrain model best explains each repeater's actually-observed reach data. See each repeater's calibration_offset_m/calibration_score_before/calibration_score_after properties.",
+					func(cm *coverageMeta) { m.Coverage.Calibrated = cm }); err != nil {
+					prog.Update("error", 0, 0, err.Error())
+					recordTier("calibrated", tierStart, err)
+					return err
+				}
+				recordTier("calibrated", tierStart, nil)
 			}
-			recordTier("calibrated", tierStart, nil)
 		} else if !calibratedGpuOK {
 			log.Printf("coverage: coverage.calibrated_requires_gpu=true but no GPU (local or remote) is available — skipping calibrated coverage raster")
 		} else {
@@ -689,24 +714,27 @@ func run(cfg appConfig) (err error) {
 					}
 				}
 				prog.Update("computing_coverage_precision", 0, 1, "Computing high-resolution coverage")
+				engine.SetGPUOnly(cfg.precisionRequiresGPU)
 				precisionRaster, drawn, err := coverage.RasterLayered(engine, bounds, precisionSites, detail,
 					func(done, total int) {
 						prog.Update("computing_coverage_precision", done, total, fmt.Sprintf("Computing precision coverage: %d%%", done*100/total))
 					})
-				if err != nil {
-					prog.Update("error", 0, 0, err.Error())
-					recordTier("precision", tierStart, err)
-					return err
+				if !keepOldMap("precision", tierStart, err) {
+					if err != nil {
+						prog.Update("error", 0, 0, err.Error())
+						recordTier("precision", tierStart, err)
+						return err
+					}
+					precisionImg := &imageResult{raster: precisionRaster, bounds: drawn}
+					if err := writeTier("coverage-precision", precisionImg,
+						"Same model and reported positions as Standard, rendered at a much higher pixel resolution for a sharper result.",
+						func(cm *coverageMeta) { m.Coverage.Precision = cm }); err != nil {
+						prog.Update("error", 0, 0, err.Error())
+						recordTier("precision", tierStart, err)
+						return err
+					}
+					recordTier("precision", tierStart, nil)
 				}
-				precisionImg := &imageResult{raster: precisionRaster, bounds: drawn}
-				if err := writeTier("coverage-precision", precisionImg,
-					"Same model and reported positions as Standard, rendered at a much higher pixel resolution for a sharper result.",
-					func(cm *coverageMeta) { m.Coverage.Precision = cm }); err != nil {
-					prog.Update("error", 0, 0, err.Error())
-					recordTier("precision", tierStart, err)
-					return err
-				}
-				recordTier("precision", tierStart, nil)
 			}
 
 			if calibratedPrecisionAllowed {
@@ -726,24 +754,27 @@ func run(cfg appConfig) (err error) {
 					}
 				}
 				prog.Update("computing_coverage_calibrated_precision", 0, 1, "Computing high-resolution coverage from calibrated positions")
+				engine.SetGPUOnly(cfg.calibratedPrecisionRequiresGPU)
 				calibratedPrecisionRaster, drawn, err := coverage.RasterLayered(engine, bounds, precisionCalibratedSites, detail,
 					func(done, total int) {
 						prog.Update("computing_coverage_calibrated_precision", done, total, fmt.Sprintf("Computing calibrated precision coverage: %d%%", done*100/total))
 					})
-				if err != nil {
-					prog.Update("error", 0, 0, err.Error())
-					recordTier("calibrated_precision", tierStart, err)
-					return err
+				if !keepOldMap("calibrated_precision", tierStart, err) {
+					if err != nil {
+						prog.Update("error", 0, 0, err.Error())
+						recordTier("calibrated_precision", tierStart, err)
+						return err
+					}
+					calibratedPrecisionImg := &imageResult{raster: calibratedPrecisionRaster, bounds: drawn}
+					if err := writeTier("coverage-calibrated-precision", calibratedPrecisionImg,
+						"Same model and calibrated positions as Calibrated, rendered at a much higher pixel resolution for a sharper result.",
+						func(cm *coverageMeta) { m.Coverage.CalibratedPrecision = cm }); err != nil {
+						prog.Update("error", 0, 0, err.Error())
+						recordTier("calibrated_precision", tierStart, err)
+						return err
+					}
+					recordTier("calibrated_precision", tierStart, nil)
 				}
-				calibratedPrecisionImg := &imageResult{raster: calibratedPrecisionRaster, bounds: drawn}
-				if err := writeTier("coverage-calibrated-precision", calibratedPrecisionImg,
-					"Same model and calibrated positions as Calibrated, rendered at a much higher pixel resolution for a sharper result.",
-					func(cm *coverageMeta) { m.Coverage.CalibratedPrecision = cm }); err != nil {
-					prog.Update("error", 0, 0, err.Error())
-					recordTier("calibrated_precision", tierStart, err)
-					return err
-				}
-				recordTier("calibrated_precision", tierStart, nil)
 			}
 		}
 	}

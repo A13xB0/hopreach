@@ -26,7 +26,7 @@ type LayerJob struct {
 }
 
 // Layer draws one repeater's margins on the local GPU, the remote GPU or the
-// CPU, whichever is there first. missingTiles is how many terrain tiles
+// CPU (unless SetGPUOnly rules it out), whichever is there first. missingTiles is how many terrain tiles
 // couldn't be fetched and were taken as sea level.
 func (e *Engine) Layer(j LayerJob) (margins []float32, missingTiles int, err error) {
 	if e.localBE != nil {
@@ -43,7 +43,7 @@ func (e *Engine) Layer(j LayerJob) (margins []float32, missingTiles int, err err
 	}
 	if e.remoteConfigured() {
 		e.reportBackend("remote_gpu")
-		margins, missingTiles, err = e.marginsRemote(gpujob.Job{
+		margins, missingTiles, err = e.marginsRemoteRetrying(gpujob.Job{
 			Sites: []propagation.Site{j.Site}, Bounds: j.Bounds, DemBounds: j.Bounds, DemZoom: j.Zoom,
 			ImageWidth: j.Cols, ImageHeight: j.Rows, RangeKm: j.RangeKm, Propagation: j.Propagation,
 		}, nil)
@@ -51,8 +51,11 @@ func (e *Engine) Layer(j LayerJob) (margins []float32, missingTiles int, err err
 			return margins, missingTiles, nil
 		}
 		e.remoteLogOnce.Do(func() {
-			log.Printf("coverage: remote GPU worker dispatch failed, falling back to CPU: %v", err)
+			log.Printf("coverage: remote GPU worker dispatch failed: %v", err)
 		})
+	}
+	if e.gpuOnly {
+		return nil, 0, ErrNoGPU
 	}
 	e.reportBackend("cpu")
 	grid, err := demgrid.Load(demgrid.Bounds(j.Bounds), j.Zoom, j.CacheDir, j.TileURLBase, j.Client, nil)

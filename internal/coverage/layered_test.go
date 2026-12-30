@@ -67,7 +67,10 @@ func TestRasterLayered(t *testing.T) {
 	}
 	defer grid.Close()
 	w, h := got.Bounds().Dx(), got.Bounds().Dy()
-	margins := engine.Margins(grid, sites, area, w*2, h*2, propagation.LinkBudgetMaxRangeKm(p), p, nil)
+	margins, err := engine.Margins(grid, sites, area, w*2, h*2, propagation.LinkBudgetMaxRangeKm(p), p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	margins, _, _ = compute.DownsampleMargins(margins, w*2, h*2, 2)
 	want, covered := marginsToImage(margins, w, h, p, 190), 0
 	for i, v := range want.Pix {

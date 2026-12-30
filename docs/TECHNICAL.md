@@ -358,6 +358,10 @@ slow CPU pass — the most likely thing worth setting on a GPU-less VPS is
 gating Precision/Calibrated Precision specifically, since those are the
 tiers where CPU compute is least practical at full resolution.
 
+If the GPU is lost partway through a gated tier, the job is tried again for
+about a minute. If it's still gone, that tier keeps its last map and the run
+carries on. Repeaters already drawn are kept for the next run.
+
 ## Progress reporting
 
 The Go program writes `data/progress.json` throughout the run (`stage`:
