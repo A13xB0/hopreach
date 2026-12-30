@@ -123,6 +123,7 @@ func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client,
 				}
 				if elev != nil {
 					repairTile(elev, j.tx, j.ty, zoom, cacheDir, tileURLBase, client)
+					FillSea(elev)
 					ox := (j.tx - minTileX) * tileSize
 					oy := (j.ty - minTileY) * tileSize
 					for row := 0; row < tileSize; row++ {
