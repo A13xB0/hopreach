@@ -32,12 +32,10 @@ type appConfig struct {
 	scopeObservationEnabled     bool
 	scopeObservationWindowHours float64
 
-	// regionBoundaryPath/regionBoundaryURL configure geo.LoadBoundary — a
-	// local file, a downloaded GeoJSON, or (both empty, the default) the
-	// embedded Scotland boundary. regionBoundaryLabel is what's written to
-	// meta.json's "boundary" field describing whichever of those was used.
-	regionBoundaryPath  string
-	regionBoundaryURL   string
+	// regions are the areas shown, from regions or else the single region.
+	// One with neither a path nor a URL is the embedded Scotland boundary.
+	// regionBoundaryLabel is meta.json's "boundary" field.
+	regions             []yconfig.MapRegion
 	regionBoundaryLabel string
 
 	demZoom        int
@@ -121,9 +119,8 @@ func toAppConfig(yc yconfig.Config) appConfig {
 		scopeObservationEnabled:     yc.CoreScope.ScopeObservation.Enabled,
 		scopeObservationWindowHours: yc.CoreScope.ScopeObservation.WindowHours,
 
-		regionBoundaryPath:  yc.Region.BoundaryPath,
-		regionBoundaryURL:   yc.Region.BoundaryURL,
-		regionBoundaryLabel: regionBoundaryLabel(yc.Region),
+		regions:             mapRegions(yc),
+		regionBoundaryLabel: regionBoundaryLabel(yc),
 
 		demZoom:        yc.Terrain.DEMZoom,
 		demCacheDir:    yc.Terrain.DEMCacheDir,
@@ -168,15 +165,30 @@ func toAppConfig(yc yconfig.Config) appConfig {
 	}
 }
 
+func mapRegions(yc yconfig.Config) []yconfig.MapRegion {
+	if len(yc.Regions) > 0 {
+		return yc.Regions
+	}
+	r := yc.Region
+	return []yconfig.MapRegion{{Name: r.Name, BoundaryPath: r.BoundaryPath, BoundaryURL: r.BoundaryURL}}
+}
+
 // regionBoundaryLabel describes which boundary a run used, for meta.json's
 // "boundary" field. An explicit region.name always wins; otherwise it
-// describes the boundary_path/boundary_url source, falling back to the
-// built-in default's own description when neither is configured.
-func regionBoundaryLabel(r yconfig.RegionConfig) string {
+// lists the names in regions, or describes the boundary_path/boundary_url
+// source, falling back to the built-in default's own description.
+func regionBoundaryLabel(yc yconfig.Config) string {
+	r := yc.Region
 	if r.Name != "" {
 		return r.Name
 	}
 	switch {
+	case len(yc.Regions) > 0:
+		names := make([]string, len(yc.Regions))
+		for i, m := range yc.Regions {
+			names[i] = m.Name
+		}
+		return strings.Join(names, ", ")
 	case r.BoundaryPath != "":
 		return fmt.Sprintf("Custom region (local file: %s)", r.BoundaryPath)
 	case r.BoundaryURL != "":

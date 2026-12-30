@@ -65,30 +65,3 @@ func TestParseDefaultGeoJSON(t *testing.T) {
 		t.Errorf("expected London to be outside the default (Scotland) boundary")
 	}
 }
-
-func TestScopedOnlyArea(t *testing.T) {
-	b, err := Parse([]byte(`{"type":"FeatureCollection","features":[
-		{"type":"Feature","properties":{"name":"open"},"geometry":{"type":"Polygon","coordinates":[[[0,0],[2,0],[2,2],[0,2],[0,0]]]}},
-		{"type":"Feature","properties":{"scoped_only":true},"geometry":{"type":"Polygon","coordinates":[[[1,0],[4,0],[4,2],[1,2],[1,0]]]}}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		name           string
-		lon            float64
-		scoped, wanted bool
-	}{
-		{"open area, unscoped", 0.5, false, true},
-		{"scoped-only area, unscoped", 3, false, false},
-		{"scoped-only area, scoped", 3, true, true},
-		{"where they overlap, unscoped", 1.5, false, true},
-		{"outside, scoped", 5, true, false},
-	} {
-		if got := b.Takes(1, c.lon, c.scoped); got != c.wanted {
-			t.Errorf("%s: got %v", c.name, got)
-		}
-	}
-	if !b.Contains(1, 3) {
-		t.Error("a scoped-only area is still inside the boundary")
-	}
-}

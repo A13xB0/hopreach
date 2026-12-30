@@ -221,6 +221,7 @@ on the live map behind them.
 Scotland is the built-in default, but nothing is hard-wired to it. Point
 `region.boundary_url` or `region.boundary_path` at any GeoJSON — a country, a
 county, a custom shape you drew — and that becomes the area of interest.
+List several under `regions` to give each its own rule on scopes.
 See [Region](docs/TECHNICAL.md#region-not-just-scotland).
 
 ## Make it look like your site

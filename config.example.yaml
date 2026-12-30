@@ -60,8 +60,6 @@ region:
   # geometry) to filter repeaters to any other area instead. Takes priority
   # over boundary_url if both are set. Both empty (default): use the
   # embedded Scotland boundary.
-  # Give a Feature the property "scoped_only": true to keep only repeaters
-  # there that have a default_scope or were seen passing on scoped traffic.
   boundary_path: ""
   # Alternative to boundary_path: download a boundary GeoJSON from a URL
   # instead (cached under terrain.dem_cache_dir/boundary after the first
@@ -76,6 +74,24 @@ region:
   # regardless of scope — set to e.g. "sco" to additionally require that
   # scope tag if your CoreScope instance's operators use it consistently.
   required_scope: ""
+
+# To cover several areas, list them here instead of setting boundary_path,
+# boundary_url or required_scope above. A repeater is shown if any area takes
+# it. Each area needs a name and a boundary_path or boundary_url.
+#
+# scopes is optional and picks which repeaters an area takes. A repeater's
+# scopes are its default_scope and, with corescope.scope_observation on, those
+# it was seen passing on in window_hours.
+#   left out          every repeater
+#   any               repeaters with at least one scope
+#   ["#abc", "#def"]  repeaters with one of these (keep the quotes)
+#
+# regions:
+#   - name: Here
+#     boundary_path: /config/here.geojson
+#   - name: Next door
+#     boundary_path: /config/next-door.geojson
+#     scopes: any
 
 corescope:
   # CoreScope instance to pull repeater nodes and reach data from.

@@ -61,26 +61,13 @@ func pointInPolygon(pt point, rings [][]point) bool {
 // several unconnected sub-regions) used for containment checks.
 type Boundary struct {
 	polygons [][][]point
-	// scopedOnly holds the areas marked "scoped_only": true, which take only
-	// scoped repeaters. They aren't in polygons.
-	scopedOnly [][][]point
 }
 
 // Contains reports whether (lat, lon) falls inside the boundary — a real
 // ray-casting polygon test, not a bounding-box approximation.
 func (b Boundary) Contains(lat, lon float64) bool {
-	return anyContains(b.polygons, lat, lon) || anyContains(b.scopedOnly, lat, lon)
-}
-
-// Takes reports whether a repeater at (lat, lon) belongs: inside the
-// boundary, and scoped where the area asks for that.
-func (b Boundary) Takes(lat, lon float64, scoped bool) bool {
-	return anyContains(b.polygons, lat, lon) || scoped && anyContains(b.scopedOnly, lat, lon)
-}
-
-func anyContains(polygons [][][]point, lat, lon float64) bool {
 	pt := point{lon: lon, lat: lat}
-	for _, poly := range polygons {
+	for _, poly := range b.polygons {
 		if pointInPolygon(pt, poly) {
 			return true
 		}
@@ -89,10 +76,7 @@ func anyContains(polygons [][][]point, lat, lon float64) bool {
 }
 
 type geoJSONFeature struct {
-	Geometry   geoJSONGeometry `json:"geometry"`
-	Properties struct {
-		ScopedOnly bool `json:"scoped_only"`
-	} `json:"properties"`
+	Geometry geoJSONGeometry `json:"geometry"`
 }
 
 type geoJSONGeometry struct {
@@ -124,18 +108,18 @@ func Parse(data []byte) (Boundary, error) {
 		if err := json.Unmarshal(data, &fc); err != nil {
 			return Boundary{}, fmt.Errorf("geo: parse boundary geojson: %w", err)
 		}
-		var b Boundary
+		var all [][][]point
 		for _, feat := range fc.Features {
 			polys, err := parseGeometry(feat.Geometry)
 			if err != nil {
 				return Boundary{}, err
 			}
-			b.add(feat, polys)
+			all = append(all, polys...)
 		}
-		if len(b.polygons)+len(b.scopedOnly) == 0 {
+		if len(all) == 0 {
 			return Boundary{}, fmt.Errorf("geo: boundary geojson: FeatureCollection has no Polygon/MultiPolygon features")
 		}
-		return b, nil
+		return Boundary{polygons: all}, nil
 
 	case "Feature":
 		var feat geoJSONFeature
@@ -146,9 +130,7 @@ func Parse(data []byte) (Boundary, error) {
 		if err != nil {
 			return Boundary{}, err
 		}
-		var b Boundary
-		b.add(feat, polys)
-		return b, nil
+		return Boundary{polygons: polys}, nil
 
 	case "Polygon", "MultiPolygon":
 		var geom geoJSONGeometry
@@ -163,14 +145,6 @@ func Parse(data []byte) (Boundary, error) {
 
 	default:
 		return Boundary{}, fmt.Errorf("geo: boundary geojson: unsupported top-level type %q (expected Feature, FeatureCollection, Polygon, or MultiPolygon)", head.Type)
-	}
-}
-
-func (b *Boundary) add(feat geoJSONFeature, polys [][][]point) {
-	if feat.Properties.ScopedOnly {
-		b.scopedOnly = append(b.scopedOnly, polys...)
-	} else {
-		b.polygons = append(b.polygons, polys...)
 	}
 }
 
