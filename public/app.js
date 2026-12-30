@@ -102,10 +102,9 @@
   // at the end of <body>). The fill above is data and does not.
   const markerRing = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#0a1929";
 
-    // Off by default (clustered) — see the general "Marker clustering" map
-  // control below. L.featureGroup (not plain layerGroup) so getBounds()
-  // still works for the initial fitBounds the same way markerClusterGroup
-  // already provides it.
+  // Clustered or not to start with: map.cluster_markers in config.yaml. The
+  // "Map display" control below switches it.
+  S.clusteringDisabled = cfg.clusterMarkers === false;
               
   // "Map detail": which repeater positions + which coverage raster to show.
   // standard/precision use reported positions; calibrated/calibrated_precision
@@ -338,7 +337,7 @@
       const div = L.DomUtil.create("div", "map-display-control");
       const body = `
         <label><input type="checkbox" id="show-all-real-neighbors-toggle"> Show all neighbours (observed)</label>
-        <label><input type="checkbox" id="disable-clustering-toggle"> Disable marker clustering</label>
+        <label><input type="checkbox" id="disable-clustering-toggle"${S.clusteringDisabled ? " checked" : ""}> Disable marker clustering</label>
       `;
       div.innerHTML = window.HopReachMapControls.collapsibleHtml("Map display", body, "map-display");
       L.DomEvent.disableClickPropagation(div);

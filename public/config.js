@@ -10,6 +10,7 @@ window.HOPREACH_CONFIG = {
   homeUrl: "",
   mapCenter: [56.8, -4.2],
   mapZoom: 6,
+  clusterMarkers: true,
   dataUrl: "data/repeaters.geojson",
   metaUrl: "data/meta.json",
 

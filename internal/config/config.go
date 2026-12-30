@@ -83,6 +83,10 @@ type MapConfig struct {
 	CenterLon float64 `yaml:"center_lon"`
 	Zoom      int     `yaml:"zoom"`
 
+	// ClusterMarkers groups nearby repeaters into one numbered marker when
+	// the page opens. Visitors can switch it either way.
+	ClusterMarkers bool `yaml:"cluster_markers"`
+
 	// CartoAPIKey unlocks CARTO's raster basemaps - the Dark base layer
 	// and its label/road overlays - which serve an "API KEY REQUIRED"
 	// watermark tile without one. Free from carto.com/basemaps/apikey.
@@ -390,6 +394,8 @@ func Default() Config {
 			CenterLat: 56.8,
 			CenterLon: -4.2,
 			Zoom:      6,
+
+			ClusterMarkers: true,
 		},
 		Region: RegionConfig{
 			RequiredScope: "",
