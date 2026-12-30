@@ -90,14 +90,18 @@ func marginsToImage(margins []float32, imageWidth, imageHeight int, p propagatio
 // pixels wide (height follows bounds' real-world aspect ratio). progress is
 // called periodically with (rowsDone, totalRows). Uses engine's configured
 // backend (local GPU, remote GPU, or CPU).
-func Raster(engine *compute.Engine, grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth int, p propagation.Params, maxAlpha uint8, progress func(done, total int)) *image.NRGBA {
+// The only error is compute.ErrNoGPU.
+func Raster(engine *compute.Engine, grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth int, p propagation.Params, maxAlpha uint8, progress func(done, total int)) (*image.NRGBA, error) {
 	width, height := dimensions(bounds, imageWidth)
 	if width == 0 {
-		return nil
+		return nil, nil
 	}
 	rangeKm := propagation.LinkBudgetMaxRangeKm(p)
-	margins := engine.Margins(grid, sites, bounds, width, height, rangeKm, p, progress)
-	return marginsToImage(margins, width, height, p, maxAlpha)
+	margins, err := engine.Margins(grid, sites, bounds, width, height, rangeKm, p, progress)
+	if err != nil {
+		return nil, err
+	}
+	return marginsToImage(margins, width, height, p, maxAlpha), nil
 }
 
 // dimensions returns the raster pixel dimensions for imageWidth covering

@@ -195,7 +195,8 @@ coverage:
   # Per-tier GPU gating: skip a tier entirely (log a clear message, tier
   # just absent from meta.json — same as an always-optional tier like
   # Calibrated) rather than run it on CPU, if no GPU (local or a connected
-  # remote worker) is available at all. All default false — nothing changes
+  # remote worker) is available at all. If the GPU is lost partway, the last
+  # map is kept. All default false — nothing changes
   # unless you opt in. Precision/Calibrated Precision are the tiers actually
   # worth gating on a GPU-less VPS; CPU-computing them at full resolution
   # can take a very long time.
