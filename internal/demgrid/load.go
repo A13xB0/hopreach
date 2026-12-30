@@ -9,7 +9,6 @@ import (
 	"image/png"
 	"io"
 	"log"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -70,16 +69,11 @@ func mmapFloat32(scratchDir string, n int) ([]float32, func() error, error) {
 // single in-memory grid. progress is called with (done, total) as tiles are
 // resolved (cache hit or download).
 func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client, progress func(done, total int)) (*Grid, error) {
-	minTileX := int(math.Floor(lonToTileX(b.West, zoom)))
-	maxTileX := int(math.Floor(lonToTileX(b.East, zoom)))
-	minTileY := int(math.Floor(latToTileY(b.North, zoom)))
-	maxTileY := int(math.Floor(latToTileY(b.South, zoom)))
-
-	tilesWide := maxTileX - minTileX + 1
-	tilesHigh := maxTileY - minTileY + 1
-	if tilesWide <= 0 || tilesHigh <= 0 {
-		return nil, fmt.Errorf("demgrid: empty tile range for bounds %+v", b)
+	r, err := RangeFor(b, zoom)
+	if err != nil {
+		return nil, err
 	}
+	minTileX, minTileY, tilesWide, tilesHigh := r.MinX, r.MinY, r.Wide, r.High
 
 	total := tilesWide * tilesHigh
 	grid := &Grid{
@@ -100,8 +94,8 @@ func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client,
 
 	type job struct{ tx, ty int }
 	jobs := make(chan job, total)
-	for ty := minTileY; ty <= maxTileY; ty++ {
-		for tx := minTileX; tx <= maxTileX; tx++ {
+	for ty := minTileY; ty < minTileY+tilesHigh; ty++ {
+		for tx := minTileX; tx < minTileX+tilesWide; tx++ {
 			jobs <- job{tx, ty}
 		}
 	}
@@ -116,14 +110,12 @@ func Load(b Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client,
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				elev, err := fetchTile(j.tx, j.ty, zoom, cacheDir, tileURLBase, client)
+				elev, err := LoadTile(j.tx, j.ty, zoom, cacheDir, tileURLBase, client)
 				if err != nil {
 					log.Printf("demgrid: tile %d/%d/%d failed, treating as sea level: %v", zoom, j.tx, j.ty, err)
 					elev = nil // leave as zero-filled
 				}
 				if elev != nil {
-					repairTile(elev, j.tx, j.ty, zoom, cacheDir, tileURLBase, client)
-					FillSea(elev)
 					ox := (j.tx - minTileX) * tileSize
 					oy := (j.ty - minTileY) * tileSize
 					for row := 0; row < tileSize; row++ {
@@ -217,6 +209,9 @@ func terrariumFromImage(img image.Image) ([]float32, error) {
 		return nil, fmt.Errorf("unexpected tile size %dx%d", b.Dx(), b.Dy())
 	}
 	out := make([]float32, tileSize*tileSize)
+	if fromPixels(img, out) {
+		return out, nil
+	}
 	for y := 0; y < tileSize; y++ {
 		for x := 0; x < tileSize; x++ {
 			r, g, bl, _ := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
@@ -228,4 +223,31 @@ func terrariumFromImage(img image.Image) ([]float32, error) {
 		}
 	}
 	return out, nil
+}
+
+// fromPixels reads heights straight from the image's bytes, which is several
+// times faster than asking for each colour. It reports false for an image it
+// can't read that way.
+func fromPixels(img image.Image, out []float32) bool {
+	var pix []uint8
+	var stride int
+	switch m := img.(type) {
+	case *image.RGBA:
+		pix, stride = m.Pix, m.Stride
+	case *image.NRGBA:
+		pix, stride = m.Pix, m.Stride
+	default:
+		return false
+	}
+	for y := 0; y < tileSize; y++ {
+		row := pix[y*stride : y*stride+tileSize*4]
+		for x := 0; x < tileSize; x++ {
+			p := row[x*4 : x*4+4]
+			if p[3] != 255 { // see-through pixels are scaled by their alpha
+				return false
+			}
+			out[y*tileSize+x] = float32((float64(p[0])*256 + float64(p[1]) + float64(p[2])/256) - 32768)
+		}
+	}
+	return true
 }

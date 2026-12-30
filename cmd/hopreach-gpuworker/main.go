@@ -18,6 +18,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -69,10 +70,13 @@ const helloInterval = 2 * time.Minute
 // Hello and each heartbeat resend. Best-effort throughout: any field that
 // can't be determined (non-Linux, etc.) is just left at its zero value —
 // callers already treat 0/"" as "unknown" rather than a real value.
-func buildHello(be *gpucompute.Backend) gpujob.Hello {
+//
+// Terrain kept from the last job counts as available, because the next job
+// uses that same memory. Without this the squares planned for it shrink.
+func buildHello(be *gpucompute.Backend, heldBytes uint64) gpujob.Hello {
 	h := gpujob.Hello{Kind: gpujob.KindHello, GPUAdapter: be.AdapterID}
 	if v, err := sysinfo.AvailableMemoryBytes(); err == nil {
-		h.AvailableBytes = v
+		h.AvailableBytes = v + heldBytes
 	} else {
 		log.Printf("gpuworker: could not determine available memory (%v), reporting unknown", err)
 	}
@@ -96,7 +100,17 @@ func writeMessage(conn *websocket.Conn, mu *sync.Mutex, msgType int, data []byte
 	return conn.WriteMessage(msgType, data)
 }
 
-func processJob(be *gpucompute.Backend, mu *sync.Mutex, cacheDir string, httpClient *http.Client, job gpujob.Job, conn *websocket.Conn) (margins []byte, err error) {
+// worker runs jobs one at a time, keeping the terrain on the GPU between them.
+type worker struct {
+	be         *gpucompute.Backend
+	terrain    *gpucompute.Terrain
+	heldBytes  atomic.Uint64 // terrain's size, read by the heartbeat
+	cacheDir   string
+	httpClient *http.Client
+}
+
+// loadTerrain puts the tiles the job needs on the GPU.
+func (w *worker) loadTerrain(job gpujob.Job) (demgrid.TileRange, error) {
 	// DemBounds (padded by the job's range so a site/path near the edge of
 	// Bounds still sees real terrain beyond it) is what this worker should
 	// actually fetch — see the field comment on gpujob.Job. Falls back to
@@ -105,19 +119,30 @@ func processJob(be *gpucompute.Backend, mu *sync.Mutex, cacheDir string, httpCli
 	if demBounds == (propagation.Bounds{}) {
 		demBounds = job.Bounds
 	}
-	bounds := demgrid.Bounds{South: demBounds.South, North: demBounds.North, West: demBounds.West, East: demBounds.East}
-	grid, err := demgrid.Load(bounds, job.DemZoom, cacheDir, job.DemTileURLBase, httpClient, func(done, total int) {
-		if done == total {
-			log.Printf("gpuworker: job %s: terrain loaded (%d tiles)", job.ID, total)
+	area, err := demgrid.RangeFor(demgrid.Bounds(demBounds), job.DemZoom)
+	if err != nil {
+		return area, err
+	}
+	loaded, err := w.terrain.Hold(area, func(tx, ty int) ([]float32, error) {
+		elev, err := demgrid.LoadTile(tx, ty, job.DemZoom, w.cacheDir, job.DemTileURLBase, w.httpClient)
+		if err != nil {
+			log.Printf("gpuworker: tile %d/%d/%d failed, treating as sea level: %v", job.DemZoom, tx, ty, err)
 		}
+		return elev, err
 	})
+	w.heldBytes.Store(w.terrain.Bytes())
+	log.Printf("gpuworker: job %s: terrain ready (%d tiles, %d newly loaded)", job.ID, area.Wide*area.High, loaded)
+	return area, err
+}
+
+func (w *worker) processJob(mu *sync.Mutex, job gpujob.Job, conn *websocket.Conn) (margins []byte, err error) {
+	area, err := w.loadTerrain(job)
 	if err != nil {
 		return nil, err
 	}
-	defer grid.Close()
 
 	var lastSent time.Time
-	out, err := gpucompute.ComputeMargins(be, grid, job.Sites, job.Bounds, job.ImageWidth, job.ImageHeight, job.RangeKm, job.Propagation, func(done, total int) {
+	out, err := w.terrain.ComputeMargins(area, job.Sites, job.Bounds, job.ImageWidth, job.ImageHeight, job.RangeKm, job.Propagation, func(done, total int) {
 		now := time.Now()
 		if done < total && now.Sub(lastSent) < progressSendInterval {
 			return
@@ -138,7 +163,7 @@ func processJob(be *gpucompute.Backend, mu *sync.Mutex, cacheDir string, httpCli
 	return gpujob.Float32ToBytesLE(out), nil
 }
 
-func runConnection(wsURL, token, cacheDir string, be *gpucompute.Backend, httpClient *http.Client) error {
+func (w *worker) runConnection(wsURL, token string) error {
 	dialer := websocket.Dialer{HandshakeTimeout: 15 * time.Second}
 	header := http.Header{"Authorization": {"Bearer " + token}}
 	conn, _, err := dialer.Dial(wsURL, header)
@@ -150,7 +175,7 @@ func runConnection(wsURL, token, cacheDir string, be *gpucompute.Backend, httpCl
 
 	var writeMu sync.Mutex
 	sendHello := func() {
-		body, err := json.Marshal(buildHello(be))
+		body, err := json.Marshal(buildHello(w.be, w.heldBytes.Load()))
 		if err != nil {
 			return
 		}
@@ -196,7 +221,7 @@ func runConnection(wsURL, token, cacheDir string, be *gpucompute.Backend, httpCl
 		}
 		log.Printf("gpuworker: job %s: %dx%d, %d sites, DEM zoom %d", job.ID, job.ImageWidth, job.ImageHeight, len(job.Sites), job.DemZoom)
 
-		margins, jobErr := processJob(be, &writeMu, cacheDir, httpClient, job, conn)
+		margins, jobErr := w.processJob(&writeMu, job, conn)
 		if jobErr != nil {
 			log.Printf("gpuworker: job %s failed: %v", job.ID, jobErr)
 			resultBody, _ := json.Marshal(gpujob.Result{Kind: gpujob.KindResult, ID: job.ID, Error: jobErr.Error()})
@@ -251,10 +276,10 @@ func main() {
 	// device" until someone deleted them by hand.
 	demgrid.CleanStaleScratch(cacheDir)
 
-	httpClient := &http.Client{Timeout: 30 * time.Second}
+	w := &worker{be: be, terrain: gpucompute.NewTerrain(be), cacheDir: cacheDir, httpClient: &http.Client{Timeout: 30 * time.Second}}
 
 	for {
-		if err := runConnection(wsURL, token, cacheDir, be, httpClient); err != nil {
+		if err := w.runConnection(wsURL, token); err != nil {
 			log.Printf("gpuworker: connection lost: %v — reconnecting in %.0fs", err, reconnectSeconds)
 		}
 		time.Sleep(time.Duration(reconnectSeconds * float64(time.Second)))
