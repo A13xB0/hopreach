@@ -38,6 +38,9 @@ map:
   center_lat: 56.8
   center_lon: -4.2
   zoom: 6
+  # Group nearby repeaters into one numbered marker when the page opens.
+  # false shows every repeater. Visitors can switch it under "Map display".
+  cluster_markers: true
 
   # CARTO's raster basemaps (the Dark base layer and its label/road
   # overlays) require an API key; without one every tile carries an

@@ -19,6 +19,7 @@ map:
   center_lat: 56.8
   center_lon: -4.2
   zoom: 6
+  cluster_markers: true
 
 region:
   name: ""
