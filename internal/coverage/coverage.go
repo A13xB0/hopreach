@@ -13,7 +13,6 @@ import (
 	"image/color"
 	"image/png"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 
@@ -118,57 +117,6 @@ func dimensions(bounds propagation.Bounds, imageWidth int) (width, height int) {
 		h = 1
 	}
 	return imageWidth, h
-}
-
-// RasterSupersampled computes margins at servedWidth*supersample
-// resolution — genuinely finer sampling of the underlying terrain/physics,
-// not just a bigger output file — then box-downsamples back to servedWidth
-// before colouring, so the extra detail shows up as proper anti-aliasing
-// (smoother, more accurate edges) rather than inflating the size of the PNG
-// actually sent to browsers. supersample<=1 behaves exactly like Raster.
-func RasterSupersampled(engine *compute.Engine, grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, servedWidth, supersample int, p propagation.Params, maxAlpha uint8, progress func(done, total int)) *image.NRGBA {
-	servedW, servedH := dimensions(bounds, servedWidth)
-	if servedW == 0 {
-		return nil
-	}
-	if supersample < 1 {
-		supersample = 1
-	}
-	computeW, computeH := servedW*supersample, servedH*supersample
-
-	rangeKm := propagation.LinkBudgetMaxRangeKm(p)
-	margins := engine.Margins(grid, sites, bounds, computeW, computeH, rangeKm, p, progress)
-	margins, _, _ = compute.DownsampleMargins(margins, computeW, computeH, supersample)
-	return marginsToImage(margins, servedW, servedH, p, maxAlpha)
-}
-
-// RasterSupersampledChunked is RasterSupersampled for regions too large to
-// load as a single elevation grid (see compute.Engine.MarginsChunked) —
-// used for the Precision tier, where a whole-region grid at a high DEM zoom
-// can run into several GB. Takes what MarginsChunked needs to load its own
-// per-band grids instead of one already-loaded *demgrid.Grid.
-func RasterSupersampledChunked(engine *compute.Engine, bounds propagation.Bounds, zoom int, cacheDir, tileURLBase string, client *http.Client, sites []propagation.Site, servedWidth, supersample int, p propagation.Params, maxAlpha uint8, progress func(done, total int)) (*image.NRGBA, error) {
-	servedW, servedH := dimensions(bounds, servedWidth)
-	if servedW == 0 {
-		return nil, nil
-	}
-	if supersample < 1 {
-		supersample = 1
-	}
-	computeW, computeH := servedW*supersample, servedH*supersample
-
-	rangeKm := propagation.LinkBudgetMaxRangeKm(p)
-	// MarginsChunked downsamples internally, one geographic tile at a time,
-	// so margins already comes back at served (servedW x servedH)
-	// resolution — no separate whole-region downsample step needed here
-	// (that used to be a second ~servedW*servedH*supersample^2*4-byte
-	// buffer alongside the compute-resolution one MarginsChunked itself
-	// held; see its doc comment for why avoiding that mattered).
-	margins, err := engine.MarginsChunked(bounds, zoom, cacheDir, tileURLBase, client, sites, computeW, computeH, rangeKm, p, supersample, progress)
-	if err != nil {
-		return nil, err
-	}
-	return marginsToImage(margins, servedW, servedH, p, maxAlpha), nil
 }
 
 // Tile is one piece of a coverage raster split for efficient browser

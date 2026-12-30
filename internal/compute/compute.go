@@ -15,10 +15,12 @@ package compute
 
 import (
 	"log"
+	"math"
 	"sync"
 
 	"hopreach/internal/demgrid"
 	"hopreach/internal/gpucompute"
+	"hopreach/internal/gpujob"
 	"hopreach/internal/progress"
 	"hopreach/internal/propagation"
 )
@@ -46,10 +48,9 @@ type Engine struct {
 	// carry that.
 	progress *progress.Writer
 
-	// chunkBudgetBytes overrides defaultChunkGridBudgetBytes for
-	// MarginsChunked — see SetChunkBudgetBytes. Zero (the default) means
-	// "use the built-in default".
-	chunkBudgetBytes float64
+	// terrain is what Layer has on the local GPU, kept from one repeater to
+	// the next.
+	terrain *gpucompute.Terrain
 }
 
 // New returns an unconfigured Engine. Call Setup (and optionally SetRemote,
@@ -71,17 +72,6 @@ func (e *Engine) SetProgress(w *progress.Writer) {
 func (e *Engine) SetRemote(brokerAddr, demTileURLBase string) {
 	e.brokerAddr = brokerAddr
 	e.demTileURLBase = demTileURLBase
-}
-
-// SetChunkBudgetBytes overrides MarginsChunked's automatic per-tile memory
-// budget sizing (see Engine.effectiveChunkBudgetBytes) with an explicit
-// value. Optional — bytes <= 0 (the zero value, i.e. never called) leaves
-// auto-sizing in effect, which is the right default for most deployments;
-// this exists for a deployment that needs to force a specific value (e.g.
-// a box whose real headroom isn't accurately reflected by available
-// memory alone), not as something every config needs to set.
-func (e *Engine) SetChunkBudgetBytes(bytes float64) {
-	e.chunkBudgetBytes = bytes
 }
 
 func (e *Engine) reportBackend(label string) {
@@ -192,7 +182,10 @@ func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds pr
 
 	if e.remoteConfigured() {
 		e.reportBackend("remote_gpu")
-		margins, err := e.marginsRemote(grid, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn)
+		margins, _, err := e.marginsRemote(gpujob.Job{
+			Sites: sites, Bounds: bounds, DemBounds: padBounds(bounds, rangeKm), DemZoom: grid.Zoom,
+			ImageWidth: imageWidth, ImageHeight: imageHeight, RangeKm: rangeKm, Propagation: p,
+		}, progressFn)
 		if err == nil {
 			return margins
 		}
@@ -203,4 +196,15 @@ func (e *Engine) Margins(grid *demgrid.Grid, sites []propagation.Site, bounds pr
 
 	e.reportBackend("cpu")
 	return propagation.ComputeMarginsCPU(grid, sites, bounds, imageWidth, imageHeight, rangeKm, p, progressFn)
+}
+
+// padBounds expands b by rangeKm in every direction, so a site or path near the
+// edge still has real terrain beyond it.
+func padBounds(b propagation.Bounds, rangeKm float64) propagation.Bounds {
+	latPadDeg := rangeKm / 110.574
+	lonPadDeg := rangeKm / (111.320 * math.Cos((b.South+b.North)/2*math.Pi/180))
+	return propagation.Bounds{
+		South: b.South - latPadDeg, North: b.North + latPadDeg,
+		West: b.West - lonPadDeg, East: b.East + lonPadDeg,
+	}
 }

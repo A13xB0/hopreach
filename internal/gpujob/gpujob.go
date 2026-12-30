@@ -30,16 +30,9 @@ type Job struct {
 	RangeKm     float64            `json:"range_km"`
 	Propagation propagation.Params `json:"propagation"`
 	DemZoom     int                `json:"dem_zoom"`
-	// DemBounds is Bounds padded by RangeKm — what the worker should
-	// actually load its own elevation grid for, so a site or path near the
-	// edge of Bounds still sees real terrain up to RangeKm beyond it rather
-	// than the grid clamping at Bounds' own edge. Distinct from Bounds
-	// (which stays exact, since it also drives the output raster's
-	// pixel-to-lat/lon mapping) specifically so a geographically chunked
-	// pass (see compute.Engine.MarginsChunked) can submit one small job per
-	// band without each band's grid being artificially clamped at that
-	// band's own boundary. Falls back to Bounds if left unset (zero value),
-	// for any client that predates this field.
+	// DemBounds is the terrain to load, which must hold every path from a
+	// site to a pixel. Bounds stays exact, as it also places the pixels.
+	// Falls back to Bounds if left unset.
 	DemBounds      propagation.Bounds `json:"dem_bounds"`
 	DemTileURLBase string             `json:"dem_tile_url_base"`
 }
@@ -61,18 +54,9 @@ const (
 )
 
 // Hello is sent by the worker right after connecting, and then again every
-// helloInterval as a heartbeat, reporting its own available memory (see
-// internal/sysinfo) so the batch job can size MarginsChunked's per-tile
-// memory budget to whatever box will actually load each tile's elevation
-// grid, instead of a fixed guess that has to be hand-tuned again every time
-// either box's RAM changes — and so the analytics memory-over-time graph
-// has fresh samples for this box for as long as the connection stays up.
-// AvailableBytes/TotalBytes are 0 if the worker couldn't determine them
-// (e.g. not running on Linux) — callers should treat that as "unknown", not
-// "zero RAM". CPUModel/GPUAdapter are static hardware descriptions, sent
-// alongside for the analytics page's hardware panel rather than requiring a
-// separate request/response round trip for information that never changes
-// for the lifetime of one connection.
+// helloInterval, so the analytics page has this box's memory over time and its
+// hardware. AvailableBytes/TotalBytes are 0 if the worker couldn't determine
+// them: unknown, not "zero RAM".
 type Hello struct {
 	Kind           string `json:"kind"`
 	AvailableBytes uint64 `json:"available_bytes"`
@@ -91,7 +75,13 @@ type Result struct {
 	Kind  string `json:"kind,omitempty"`
 	ID    string `json:"id"`
 	Error string `json:"error,omitempty"`
+	// MissingTiles is how many terrain tiles couldn't be fetched and were
+	// taken as sea level.
+	MissingTiles int `json:"missing_tiles,omitempty"`
 }
+
+// MissingTilesHeader carries Result.MissingTiles on the reply to /gpu/submit.
+const MissingTilesHeader = "X-Missing-Tiles"
 
 // Progress is sent by the worker over the same WebSocket connection while a
 // job is still being computed, so the broker (and, via its /gpu/progress

@@ -39,9 +39,6 @@ type heldTile struct {
 // NewTerrain returns an empty Terrain. Call Release when finished with it.
 func NewTerrain(be *Backend) *Terrain { return &Terrain{be: be} }
 
-// Bytes is the GPU memory in use.
-func (t *Terrain) Bytes() uint64 { return uint64(len(t.held)) * tileBytes }
-
 // Release frees the GPU memory. The Terrain can still be used again.
 func (t *Terrain) Release() {
 	for _, b := range t.bufs {
@@ -52,23 +49,24 @@ func (t *Terrain) Release() {
 
 // Hold makes sure every tile of area is on the GPU, calling load for the ones
 // that aren't, and returns how many it loaded. load is called from several
-// goroutines at once; a tile it can't provide is left at sea level and asked
-// for again next time.
-func (t *Terrain) Hold(area demgrid.TileRange, load func(tx, ty int) ([]float32, error)) (loaded int, err error) {
+// goroutines at once; a tile it can't provide is left at sea level, counted as
+// missing and asked for again next time.
+func (t *Terrain) Hold(area demgrid.TileRange, load func(tx, ty int) ([]float32, error)) (loaded, missing int, err error) {
 	if area.Zoom != t.zoom || area.Wide > t.wide || area.High > t.high {
 		if err := t.allocate(area); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 	}
-	var missing []heldTile
+	var wanted []heldTile
 	for y := area.MinY; y < area.MinY+area.High; y++ {
 		for x := area.MinX; x < area.MinX+area.Wide; x++ {
 			if want := (heldTile{x: x, y: y, ok: true}); t.held[t.slot(x, y)] != want {
-				missing = append(missing, want)
+				wanted = append(wanted, want)
 			}
 		}
 	}
-	return len(missing), t.upload(missing, load)
+	missing, err = t.upload(wanted, load)
+	return len(wanted), missing, err
 }
 
 func (t *Terrain) slot(x, y int) int { return y%t.high*t.wide + x%t.wide }
@@ -103,13 +101,13 @@ func (t *Terrain) allocate(area demgrid.TileRange) error {
 	return nil
 }
 
-func (t *Terrain) upload(missing []heldTile, load func(tx, ty int) ([]float32, error)) error {
+func (t *Terrain) upload(wanted []heldTile, load func(tx, ty int) ([]float32, error)) (missing int, err error) {
 	type loadedTile struct {
 		heldTile
 		elev []float32
 	}
-	todo := make(chan heldTile, len(missing))
-	for _, m := range missing {
+	todo := make(chan heldTile, len(wanted))
+	for _, m := range wanted {
 		todo <- m
 	}
 	close(todo)
@@ -143,12 +141,15 @@ func (t *Terrain) upload(missing []heldTile, load func(tx, ty int) ([]float32, e
 			continue
 		}
 		t.held[s] = l.heldTile
+		if !l.ok {
+			missing++
+		}
 		if n++; n%flushTiles == 0 {
 			t.be.queue.Submit()
 			t.be.device.Poll(true, nil)
 		}
 	}
-	return firstErr
+	return missing, firstErr
 }
 
 // asBytes views v as bytes without copying. The GPU and every CPU this runs on

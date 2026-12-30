@@ -45,7 +45,7 @@ func TestBrokerProgressTracking(t *testing.T) {
 	// deliver (a completed job, success or failure) must clear its
 	// progress entry so it doesn't linger forever.
 	go func() { <-ch }() // drain so deliver doesn't block
-	b.deliver("job-1", []byte{1, 2, 3, 4}, "")
+	b.deliver("job-1", gpuJobResult{margins: []byte{1, 2, 3, 4}})
 	if _, _, ok := b.getProgress("job-1"); ok {
 		t.Error("expected progress entry to be cleared after deliver")
 	}

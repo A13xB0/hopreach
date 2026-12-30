@@ -314,8 +314,7 @@ function renderBackend(data) {
 
   // Simple bottleneck heuristic: a box spending most of its recent samples
   // with little headroom (available memory well below its own total) is
-  // flagged, since that's the condition that forces smaller chunk budgets
-  // and slower tiled passes (see compute.Engine.effectiveChunkBudgetBytes).
+  // flagged, since that's when a run slows down or gets killed.
   const samples = data.memory_samples || [];
   const byBox = {};
   samples.forEach((s) => {
@@ -328,7 +327,7 @@ function renderBackend(data) {
     const avgRatio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
     if (avgRatio < 0.2) {
       const label = box === "website" ? "the website box" : "the remote GPU worker";
-      notes.push(`${label} has averaged only ${(avgRatio * 100).toFixed(0)}% free memory recently — likely the tighter constraint on chunk sizing between the two boxes.`);
+      notes.push(`${label} has averaged only ${(avgRatio * 100).toFixed(0)}% free memory recently.`);
     }
   });
   if (notes.length > 0) {

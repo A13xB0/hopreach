@@ -6,11 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
-	"hopreach/internal/demgrid"
 	"hopreach/internal/gpujob"
-	"hopreach/internal/propagation"
 )
 
 // remoteConfigured reports whether a broker address was configured at all —
@@ -25,33 +24,18 @@ func (e *Engine) remoteConfigured() bool {
 // needs to know before committing to a whole pass, not just after a submit
 // attempt already failed.
 func (e *Engine) remoteAvailable() bool {
-	connected, _ := e.remoteStatus()
-	return connected
-}
-
-// remoteStatus queries the broker's /gpu/status once, returning whether a
-// worker is connected and (if so) its self-reported available memory (see
-// gpujob.Hello) — split out from remoteAvailable so MarginsChunked's
-// chunk-budget auto-sizing can get both in one round trip instead of two.
-// AvailableBytes is 0 if no worker is connected or the connected one
-// predates Hello (unknown, not "zero RAM").
-func (e *Engine) remoteStatus() (connected bool, availableBytes uint64) {
 	if !e.remoteConfigured() {
-		return false, 0
+		return false
 	}
 	resp, err := http.Get(fmt.Sprintf("http://%s/gpu/status", e.brokerAddr))
 	if err != nil {
-		return false, 0
+		return false
 	}
 	defer resp.Body.Close()
 	var status struct {
-		WorkerConnected bool   `json:"worker_connected"`
-		AvailableBytes  uint64 `json:"available_bytes"`
+		WorkerConnected bool `json:"worker_connected"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&status); err != nil {
-		return false, 0
-	}
-	return status.WorkerConnected, status.AvailableBytes
+	return json.NewDecoder(resp.Body).Decode(&status) == nil && status.WorkerConnected
 }
 
 func (e *Engine) nextJobID() string {
@@ -82,22 +66,15 @@ const remoteProgressPollInterval = 500 * time.Millisecond
 // reports rows done) so progressFn sees real incremental updates instead
 // of just an opening 0/total and a closing total/total either side of one
 // long silent wait.
-func (e *Engine) marginsRemote(grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth, imageHeight int, rangeKm float64, p propagation.Params, progressFn func(done, total int)) ([]float32, error) {
-	job := gpujob.Job{
-		ID:             e.nextJobID(),
-		Sites:          sites,
-		Bounds:         bounds,
-		DemBounds:      padBounds(bounds, rangeKm),
-		ImageWidth:     imageWidth,
-		ImageHeight:    imageHeight,
-		RangeKm:        rangeKm,
-		Propagation:    p,
-		DemZoom:        grid.Zoom,
-		DemTileURLBase: e.demTileURLBase,
-	}
+//
+// missingTiles is how many terrain tiles the worker couldn't get and took as
+// sea level; 0 from a worker too old to say.
+func (e *Engine) marginsRemote(job gpujob.Job, progressFn func(done, total int)) (margins []float32, missingTiles int, err error) {
+	job.ID, job.DemTileURLBase = e.nextJobID(), e.demTileURLBase
+	imageWidth, imageHeight := job.ImageWidth, job.ImageHeight
 	body, err := json.Marshal(job)
 	if err != nil {
-		return nil, fmt.Errorf("remote GPU: encoding job: %w", err)
+		return nil, 0, fmt.Errorf("remote GPU: encoding job: %w", err)
 	}
 
 	if progressFn != nil {
@@ -105,13 +82,14 @@ func (e *Engine) marginsRemote(grid *demgrid.Grid, sites []propagation.Site, bou
 	}
 
 	type submitOutcome struct {
-		data []byte
-		err  error
+		data    []byte
+		missing int
+		err     error
 	}
 	outcomeCh := make(chan submitOutcome, 1)
 	go func() {
-		data, err := e.submitRemoteJob(body, imageWidth, imageHeight)
-		outcomeCh <- submitOutcome{data: data, err: err}
+		data, missing, err := e.submitRemoteJob(body, imageWidth, imageHeight)
+		outcomeCh <- submitOutcome{data, missing, err}
 	}()
 
 	ticker := time.NewTicker(remoteProgressPollInterval)
@@ -120,13 +98,13 @@ func (e *Engine) marginsRemote(grid *demgrid.Grid, sites []propagation.Site, bou
 		select {
 		case outcome := <-outcomeCh:
 			if outcome.err != nil {
-				return nil, outcome.err
+				return nil, 0, outcome.err
 			}
 			margins := gpujob.BytesToFloat32LE(outcome.data)
 			if progressFn != nil {
 				progressFn(imageHeight, imageHeight)
 			}
-			return margins, nil
+			return margins, outcome.missing, nil
 		case <-ticker.C:
 			if progressFn == nil {
 				continue
@@ -141,10 +119,10 @@ func (e *Engine) marginsRemote(grid *demgrid.Grid, sites []propagation.Site, bou
 // submitRemoteJob does the actual blocking POST /gpu/submit call —
 // factored out of marginsRemote so that function can run it in a goroutine
 // and poll progress concurrently while it's outstanding.
-func (e *Engine) submitRemoteJob(body []byte, imageWidth, imageHeight int) ([]byte, error) {
+func (e *Engine) submitRemoteJob(body []byte, imageWidth, imageHeight int) ([]byte, int, error) {
 	resp, err := http.Post(fmt.Sprintf("http://%s/gpu/submit", e.brokerAddr), "application/json", bytes.NewReader(body))
 	if err != nil {
-		return nil, fmt.Errorf("remote GPU: submitting job: %w", err)
+		return nil, 0, fmt.Errorf("remote GPU: submitting job: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -152,19 +130,20 @@ func (e *Engine) submitRemoteJob(body []byte, imageWidth, imageHeight int) ([]by
 		var errResp gpujob.Result
 		_ = json.NewDecoder(resp.Body).Decode(&errResp)
 		if errResp.Error != "" {
-			return nil, fmt.Errorf("remote GPU: %s", errResp.Error)
+			return nil, 0, fmt.Errorf("remote GPU: %s", errResp.Error)
 		}
-		return nil, fmt.Errorf("remote GPU: broker returned status %d", resp.StatusCode)
+		return nil, 0, fmt.Errorf("remote GPU: broker returned status %d", resp.StatusCode)
 	}
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("remote GPU: reading result: %w", err)
+		return nil, 0, fmt.Errorf("remote GPU: reading result: %w", err)
 	}
 	if len(data) != imageWidth*imageHeight*4 {
-		return nil, fmt.Errorf("remote GPU: result size %d doesn't match expected %d", len(data), imageWidth*imageHeight*4)
+		return nil, 0, fmt.Errorf("remote GPU: result size %d doesn't match expected %d", len(data), imageWidth*imageHeight*4)
 	}
-	return data, nil
+	missing, _ := strconv.Atoi(resp.Header.Get(gpujob.MissingTilesHeader)) // absent: none
+	return data, missing, nil
 }
 
 // pollRemoteProgress is a best-effort read of the broker's tracked

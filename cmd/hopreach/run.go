@@ -279,9 +279,6 @@ func run(cfg appConfig) (err error) {
 	engine := compute.New()
 	engine.Setup(cfg.gpuMode)
 	engine.SetRemote(cfg.gpuBrokerAddr, cfg.demTileURLBase)
-	if cfg.coveragePrecisionChunkBudgetMB > 0 {
-		engine.SetChunkBudgetBytes(float64(cfg.coveragePrecisionChunkBudgetMB) * 1_000_000)
-	}
 	recordLocalHardwareInfo(cfg.outputDir, engine)
 
 	httpClient := &http.Client{Timeout: cfg.timeout}
@@ -663,17 +660,16 @@ func run(cfg appConfig) (err error) {
 			log.Printf("coverage: calibrated precision coverage raster already computed today (%s) — skipping recompute (pass -force-all-tiers to override)", m.Coverage.CalibratedPrecision.GeneratedAt)
 		}
 
-		// The Precision raster's own terrain is no longer loaded as one
-		// whole-region grid here — a grid spanning all of Scotland at this
-		// DEM zoom can run into several GB, which is what OOM-killed the
-		// remote GPU worker in production. coverage.RasterSupersampledChunked
-		// loads it in geographic tiles instead (see
-		// compute.Engine.MarginsChunked), each released before the next
-		// starts. Site ground heights only need the tile each one is on.
 		if precisionAllowed || calibratedPrecisionAllowed {
 			prog.Update("loading_precision_terrain", 0, 1, "Reading ground heights at repeater sites")
 			groundAt := func(lat, lon float64) (float64, error) {
 				return demgrid.HeightAt(lat, lon, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient)
+			}
+
+			detail := coverage.Detail{
+				Width: cfg.coveragePrecisionWidth, Supersample: cfg.coveragePrecisionSupersample, Zoom: cfg.coveragePrecisionDemZoom,
+				CacheDir: cfg.demCacheDir, TileURLBase: cfg.demTileURLBase, Client: httpClient,
+				Propagation: cfg.propagation, MaxAlpha: cfg.coverageMaxAlpha,
 			}
 
 			if precisionAllowed {
@@ -693,7 +689,7 @@ func run(cfg appConfig) (err error) {
 					}
 				}
 				prog.Update("computing_coverage_precision", 0, 1, "Computing high-resolution coverage")
-				precisionRaster, err := coverage.RasterSupersampledChunked(engine, bounds, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient, precisionSites, cfg.coveragePrecisionWidth, cfg.coveragePrecisionSupersample, cfg.propagation, cfg.coverageMaxAlpha,
+				precisionRaster, drawn, err := coverage.RasterLayered(engine, bounds, precisionSites, detail,
 					func(done, total int) {
 						prog.Update("computing_coverage_precision", done, total, fmt.Sprintf("Computing precision coverage: %d%%", done*100/total))
 					})
@@ -702,7 +698,7 @@ func run(cfg appConfig) (err error) {
 					recordTier("precision", tierStart, err)
 					return err
 				}
-				precisionImg := &imageResult{raster: precisionRaster, bounds: bounds}
+				precisionImg := &imageResult{raster: precisionRaster, bounds: drawn}
 				if err := writeTier("coverage-precision", precisionImg,
 					"Same model and reported positions as Standard, rendered at a much higher pixel resolution for a sharper result.",
 					func(cm *coverageMeta) { m.Coverage.Precision = cm }); err != nil {
@@ -730,7 +726,7 @@ func run(cfg appConfig) (err error) {
 					}
 				}
 				prog.Update("computing_coverage_calibrated_precision", 0, 1, "Computing high-resolution coverage from calibrated positions")
-				calibratedPrecisionRaster, err := coverage.RasterSupersampledChunked(engine, bounds, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient, precisionCalibratedSites, cfg.coveragePrecisionWidth, cfg.coveragePrecisionSupersample, cfg.propagation, cfg.coverageMaxAlpha,
+				calibratedPrecisionRaster, drawn, err := coverage.RasterLayered(engine, bounds, precisionCalibratedSites, detail,
 					func(done, total int) {
 						prog.Update("computing_coverage_calibrated_precision", done, total, fmt.Sprintf("Computing calibrated precision coverage: %d%%", done*100/total))
 					})
@@ -739,7 +735,7 @@ func run(cfg appConfig) (err error) {
 					recordTier("calibrated_precision", tierStart, err)
 					return err
 				}
-				calibratedPrecisionImg := &imageResult{raster: calibratedPrecisionRaster, bounds: bounds}
+				calibratedPrecisionImg := &imageResult{raster: calibratedPrecisionRaster, bounds: drawn}
 				if err := writeTier("coverage-calibrated-precision", calibratedPrecisionImg,
 					"Same model and calibrated positions as Calibrated, rendered at a much higher pixel resolution for a sharper result.",
 					func(cm *coverageMeta) { m.Coverage.CalibratedPrecision = cm }); err != nil {

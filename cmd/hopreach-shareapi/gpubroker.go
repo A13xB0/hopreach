@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -30,10 +31,13 @@ var gpuUpgrader = websocket.Upgrader{
 	// worker binary presenting a bearer token — CheckOrigin's browser-CSRF
 	// threat model doesn't apply here.
 	CheckOrigin: func(r *http.Request) bool { return true },
+	// Most of a result is "no coverage", so it shrinks a lot.
+	EnableCompression: true,
 }
 
 type gpuJobResult struct {
 	margins []byte
+	missing int // terrain tiles taken as sea level
 	err     string
 }
 
@@ -159,7 +163,7 @@ func (b *gpuBroker) failAllPending(reason string) {
 	}
 }
 
-func (b *gpuBroker) deliver(id string, margins []byte, errMsg string) {
+func (b *gpuBroker) deliver(id string, res gpuJobResult) {
 	b.mu.Lock()
 	ch, ok := b.pending[id]
 	if ok {
@@ -168,7 +172,7 @@ func (b *gpuBroker) deliver(id string, margins []byte, errMsg string) {
 	delete(b.progress, id)
 	b.mu.Unlock()
 	if ok {
-		ch <- gpuJobResult{margins: margins, err: errMsg}
+		ch <- res
 	}
 }
 
@@ -197,12 +201,12 @@ func (b *gpuBroker) getProgress(id string) (done, total int, ok bool) {
 // submit sends job to the connected worker and blocks until a result
 // arrives or timeout elapses. Returns an error (never blocks forever) if
 // no worker is connected, the send fails, or nothing comes back in time.
-func (b *gpuBroker) submit(job gpujob.Job, timeout time.Duration) ([]byte, error) {
+func (b *gpuBroker) submit(job gpujob.Job, timeout time.Duration) (gpuJobResult, error) {
 	b.mu.Lock()
 	conn := b.conn
 	if conn == nil {
 		b.mu.Unlock()
-		return nil, fmt.Errorf("no GPU worker connected")
+		return gpuJobResult{}, fmt.Errorf("no GPU worker connected")
 	}
 	resultCh := make(chan gpuJobResult, 1)
 	b.pending[job.ID] = resultCh
@@ -213,7 +217,7 @@ func (b *gpuBroker) submit(job gpujob.Job, timeout time.Duration) ([]byte, error
 		b.mu.Lock()
 		delete(b.pending, job.ID)
 		b.mu.Unlock()
-		return nil, fmt.Errorf("encoding job: %w", err)
+		return gpuJobResult{}, fmt.Errorf("encoding job: %w", err)
 	}
 
 	b.writeMu.Lock()
@@ -223,20 +227,20 @@ func (b *gpuBroker) submit(job gpujob.Job, timeout time.Duration) ([]byte, error
 		b.mu.Lock()
 		delete(b.pending, job.ID)
 		b.mu.Unlock()
-		return nil, fmt.Errorf("sending job to worker: %w", writeErr)
+		return gpuJobResult{}, fmt.Errorf("sending job to worker: %w", writeErr)
 	}
 
 	select {
 	case res := <-resultCh:
 		if res.err != "" {
-			return nil, fmt.Errorf("worker reported: %s", res.err)
+			return gpuJobResult{}, fmt.Errorf("worker reported: %s", res.err)
 		}
-		return res.margins, nil
+		return res, nil
 	case <-time.After(timeout):
 		b.mu.Lock()
 		delete(b.pending, job.ID)
 		b.mu.Unlock()
-		return nil, fmt.Errorf("timed out after %s waiting for worker", timeout)
+		return gpuJobResult{}, fmt.Errorf("timed out after %s waiting for worker", timeout)
 	}
 }
 
@@ -312,7 +316,7 @@ func (b *gpuBroker) readLoop(conn *websocket.Conn) {
 			continue
 		}
 		if result.Error != "" {
-			b.deliver(result.ID, nil, result.Error)
+			b.deliver(result.ID, gpuJobResult{err: result.Error})
 			continue
 		}
 		_, margins, err := conn.ReadMessage()
@@ -323,7 +327,7 @@ func (b *gpuBroker) readLoop(conn *websocket.Conn) {
 			b.failAllPending(fmt.Sprintf("worker disconnected mid-result: %v", err))
 			return
 		}
-		b.deliver(result.ID, margins, "")
+		b.deliver(result.ID, gpuJobResult{margins: margins, missing: result.MissingTiles})
 	}
 }
 
@@ -369,7 +373,7 @@ func handleGPUSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid job JSON", http.StatusBadRequest)
 		return
 	}
-	margins, err := broker.submit(job, gpuJobTimeout())
+	res, err := broker.submit(job, gpuJobTimeout())
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		if err.Error() == "no GPU worker connected" {
@@ -381,7 +385,8 @@ func handleGPUSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Write(margins)
+	w.Header().Set(gpujob.MissingTilesHeader, strconv.Itoa(res.missing))
+	w.Write(res.margins)
 }
 
 // handleGPUProgress reports the latest (done, total) reported for an
