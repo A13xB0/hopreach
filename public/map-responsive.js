@@ -81,9 +81,13 @@
       attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
       maxZoom: 19,
     }),
+    // OpenTopoMap renders to 17 only. That is its *native* zoom: as plain
+    // maxZoom it also capped the whole map at 17 and greyed Terrain out of
+    // the picker at 18-19. Past 17 Leaflet now scales the z17 tiles up.
     "Terrain": L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
-      maxZoom: 17,
+      maxNativeZoom: 17,
+      maxZoom: 19,
     }),
   };
   const BASEMAP_STORAGE_KEY = "hopreach.basemap";

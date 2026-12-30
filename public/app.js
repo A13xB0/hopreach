@@ -5,7 +5,14 @@
 
   window.HopReachBrand.applyBrand(document, cfg, { title: true });
 
-  const map = L.map("map").setView(cfg.mapCenter, cfg.mapZoom);
+  // The zoom ceiling belongs to the map, not to whichever basemap happens
+  // to be showing. Left unset, Leaflet takes it from the tile layers on the
+  // map, so it dropped to 17 whenever Terrain (OpenTopoMap) was the base.
+  // One wheel notch is ~100-120px in Chromium; at Leaflet's default 60px per
+  // level that rounds up to two levels a notch, which skipped straight past
+  // the detail you were zooming towards.
+  const MAP_MAX_ZOOM = 19;
+  const map = L.map("map", { maxZoom: MAP_MAX_ZOOM, wheelPxPerZoomLevel: 120 }).setView(cfg.mapCenter, cfg.mapZoom);
 
   // Shared collapsible-header pattern for the small custom controls
   // stacked top-right (Map detail, region scope filter, and — added by

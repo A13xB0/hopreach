@@ -336,3 +336,28 @@ test("map controls move into the Map options sheet on a phone and back on deskto
   await expect.poll(onMap).toBeGreaterThanOrEqual(desktopOnMap);
   await expect.poll(inSheet).toBe(0);
 });
+
+test("the Terrain basemap zooms as far as the others and stays selectable at street level", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("hopreach.basemap", "Terrain"));
+  await gotoReady(page);
+  const zoom = () => page.evaluate(() => window.MCCoverageMap.map.getZoom());
+  // getZoom() already reports the target mid-animation, and a setView made
+  // before the animation ends is dropped, so wait for the animation itself.
+  const settled = () => expect(page.locator(".leaflet-zoom-anim")).toHaveCount(0);
+
+  // OpenTopoMap stops at 17; the map must not stop with it.
+  expect(await page.evaluate(() => window.MCCoverageMap.map.getMaxZoom())).toBe(19);
+  await page.evaluate(() => window.MCCoverageMap.map.setView([55.9533, -3.1883], 17, { animate: false }));
+  await page.click(".leaflet-control-zoom-in");
+  await expect.poll(zoom).toBe(18);
+  await settled();
+
+  // Picking Terrain while already past its native zoom used to be greyed out.
+  await page.locator(".leaflet-control-layers").hover();
+  await page.locator(".leaflet-control-layers-base label", { hasText: "Dark" }).click();
+  await page.evaluate(() => window.MCCoverageMap.map.setView([55.9533, -3.1883], 19, { animate: false }));
+  const terrain = page.locator(".leaflet-control-layers-base label", { hasText: "Terrain" }).locator("input");
+  await expect(terrain).toBeEnabled();
+  await terrain.check();
+  expect(await zoom()).toBe(19);
+});
