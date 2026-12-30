@@ -75,6 +75,24 @@ region:
   # scope tag if your CoreScope instance's operators use it consistently.
   required_scope: ""
 
+# To cover several areas, list them here instead of setting boundary_path,
+# boundary_url or required_scope above. A repeater is shown if any area takes
+# it. Each area needs a name and a boundary_path or boundary_url.
+#
+# scopes is optional and picks which repeaters an area takes. A repeater's
+# scopes are its default_scope and, with corescope.scope_observation on, those
+# it was seen passing on in window_hours.
+#   left out          every repeater
+#   any               repeaters with at least one scope
+#   ["#abc", "#def"]  repeaters with one of these (keep the quotes)
+#
+# regions:
+#   - name: Here
+#     boundary_path: /config/here.geojson
+#   - name: Next door
+#     boundary_path: /config/next-door.geojson
+#     scopes: any
+
 corescope:
   # CoreScope instance to pull repeater nodes and reach data from.
   api_url: https://scotmesh-corescope.mm7roq.compute.oarc.uk

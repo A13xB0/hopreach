@@ -35,6 +35,23 @@ at any other GeoJSON boundary source. `region.name` labels the result in
 `meta.json`; set it alongside a custom boundary so the frontend/API describe
 your region instead of defaulting to "Scotland".
 
+To cover several areas, list them under `regions` instead. Each has its own
+boundary and can take every repeater, only those with a scope, or only those
+with certain scopes:
+
+```yaml
+regions:
+  - name: Here
+    boundary_path: /config/here.geojson
+  - name: Next door
+    boundary_path: /config/next-door.geojson
+    scopes: any            # or a list: ["#abc", "#def"]
+```
+
+A repeater's scopes are its `default_scope` and, with
+`corescope.scope_observation` on, those it was seen passing on. Where areas
+overlap, it is shown if any of them takes it.
+
 Optionally, `region.required_scope` (empty/disabled by default) can
 additionally require CoreScope's reported `default_scope` (the node's most
 recently observed MeshCore hashtag scope) to match a given region tag —

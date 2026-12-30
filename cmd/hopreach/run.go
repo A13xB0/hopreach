@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"hopreach/internal/buildinfo"
 	"hopreach/internal/calibration"
 	"hopreach/internal/compute"
+	yconfig "hopreach/internal/config"
 	"hopreach/internal/coverage"
 	"hopreach/internal/demgrid"
 	"hopreach/internal/geo"
@@ -26,16 +28,40 @@ import (
 	"hopreach/internal/sysinfo"
 )
 
-// selectRepeaters keeps nodes that have coordinates, fall within the
-// configured region boundary, and (if cfg.requiredScope is set) are scoped
-// to it.
-func selectRepeaters(nodes []meshsource.Node, region geo.Boundary, cfg appConfig) []meshsource.Node {
+// area is one region to show: its boundary and the scopes it asks for.
+type area struct {
+	geo.Boundary
+	scopes yconfig.ScopeRule
+}
+
+func loadAreas(cfg appConfig, httpClient *http.Client) ([]area, error) {
+	areas := make([]area, 0, len(cfg.regions))
+	for _, r := range cfg.regions {
+		b, err := geo.LoadBoundary(r.BoundaryPath, r.BoundaryURL, filepath.Join(cfg.demCacheDir, "boundary"), httpClient)
+		if err != nil {
+			return nil, fmt.Errorf("region %s: %w", r.Name, err)
+		}
+		areas = append(areas, area{b, r.Scopes})
+	}
+	return areas, nil
+}
+
+// selectRepeaters keeps nodes that have coordinates, that at least one area
+// takes, and that (if cfg.requiredScope is set) are scoped to it. A node's
+// scopes are its own default and those it was seen passing on.
+func selectRepeaters(nodes []meshsource.Node, areas []area, observedScopes map[string][]string, cfg appConfig) []meshsource.Node {
 	selected := make([]meshsource.Node, 0, len(nodes))
 	for _, n := range nodes {
 		if n.Lat == nil || n.Lon == nil {
 			continue
 		}
-		if !region.Contains(*n.Lat, *n.Lon) {
+		scopes := observedScopes[strings.ToLower(n.PublicKey)]
+		if n.DefaultScope != "" {
+			scopes = append([]string{n.DefaultScope}, scopes...)
+		}
+		if !slices.ContainsFunc(areas, func(a area) bool {
+			return a.Contains(*n.Lat, *n.Lon) && a.scopes.Allows(scopes)
+		}) {
 			continue
 		}
 		if cfg.requiredScope != "" {
@@ -290,8 +316,7 @@ func run(cfg appConfig) (err error) {
 	engine.SetProgress(prog) // read by engine.Margins to report which backend is serving the current pass
 	prog.Update("fetching_repeaters", 0, 1, "Fetching repeater list from CoreScope")
 
-	boundaryCacheDir := filepath.Join(cfg.demCacheDir, "boundary")
-	region, err := geo.LoadBoundary(cfg.regionBoundaryPath, cfg.regionBoundaryURL, boundaryCacheDir, httpClient)
+	areas, err := loadAreas(cfg, httpClient)
 	if err != nil {
 		prog.Update("error", 0, 0, err.Error())
 		return err
@@ -308,7 +333,39 @@ func run(cfg appConfig) (err error) {
 		return err
 	}
 
-	selected := selectRepeaters(nodes, region, cfg)
+	// Optional: real per-repeater region(s) and unscoped-relay observation,
+	// decoded from each packet's own cryptographic transport code (see
+	// internal/corescope's FetchRegionParticipation/ObservedScopes/
+	// ObservedUnscoped doc comments) — a repeater can genuinely have more
+	// than one region enabled at once, so this is a set per repeater, not
+	// a single value. A failure here degrades gracefully — every repeater
+	// just goes without observed_scopes/observed_unscoped, same as if the
+	// feature were disabled — rather than failing the whole run over
+	// what's fundamentally an enrichment, not something anything
+	// downstream depends on.
+	var observedScopes map[string][]string
+	var observedUnscopedCounts map[string]int
+	var knownRegionNames []string
+
+	// Region features need a COMPLETE list of regions, not merely a
+	// non-empty one: the map's region filter and the per-region rasters both
+	// present themselves as the whole set, so building them from a partial
+	// list produces a map that is quietly wrong — a missing region looks like
+	// a region with no repeaters in it. A backend that cannot enumerate them
+	// all says so, and the feature is switched off rather than half-drawn.
+	scopesAvailable := cfg.scopeObservationEnabled && src.Capabilities().ScopeCatalog
+	if cfg.scopeObservationEnabled && !scopesAvailable {
+		log.Printf("scope observation: %s cannot enumerate every region on the "+
+			"mesh, so region tagging and per-region coverage are disabled for "+
+			"this run (see meshsource.Capabilities.ScopeCatalog)", src.Name())
+	}
+	if scopesAvailable {
+		prog.Update("observing_scopes", 0, 1, "Observing repeater regions from packet transport codes")
+		observedScopes, observedUnscopedCounts, knownRegionNames = observeRepeaterScopes(ctx, src, nodes, cfg.scopeObservationWindowHours)
+		prog.Update("observing_scopes", 1, 1, fmt.Sprintf("Observed region(s) for %d/%d repeaters", len(observedScopes), len(nodes)))
+	}
+
+	selected := selectRepeaters(nodes, areas, observedScopes, cfg)
 	prog.Update("fetching_repeaters", 1, 1, fmt.Sprintf("%d repeaters in region", len(selected)))
 
 	rangeKm := propagation.LinkBudgetMaxRangeKm(cfg.propagation)
@@ -369,38 +426,6 @@ func run(cfg appConfig) (err error) {
 		}
 	} else {
 		sites = make([]propagation.Site, len(selected))
-	}
-
-	// Optional: real per-repeater region(s) and unscoped-relay observation,
-	// decoded from each packet's own cryptographic transport code (see
-	// internal/corescope's FetchRegionParticipation/ObservedScopes/
-	// ObservedUnscoped doc comments) — a repeater can genuinely have more
-	// than one region enabled at once, so this is a set per repeater, not
-	// a single value. A failure here degrades gracefully — every repeater
-	// just goes without observed_scopes/observed_unscoped, same as if the
-	// feature were disabled — rather than failing the whole run over
-	// what's fundamentally an enrichment, not something anything
-	// downstream depends on.
-	var observedScopes map[string][]string
-	var observedUnscopedCounts map[string]int
-	var knownRegionNames []string
-
-	// Region features need a COMPLETE list of regions, not merely a
-	// non-empty one: the map's region filter and the per-region rasters both
-	// present themselves as the whole set, so building them from a partial
-	// list produces a map that is quietly wrong — a missing region looks like
-	// a region with no repeaters in it. A backend that cannot enumerate them
-	// all says so, and the feature is switched off rather than half-drawn.
-	scopesAvailable := cfg.scopeObservationEnabled && src.Capabilities().ScopeCatalog
-	if cfg.scopeObservationEnabled && !scopesAvailable {
-		log.Printf("scope observation: %s cannot enumerate every region on the "+
-			"mesh, so region tagging and per-region coverage are disabled for "+
-			"this run (see meshsource.Capabilities.ScopeCatalog)", src.Name())
-	}
-	if scopesAvailable {
-		prog.Update("observing_scopes", 0, 1, "Observing repeater regions from packet transport codes")
-		observedScopes, observedUnscopedCounts, knownRegionNames = observeRepeaterScopes(ctx, src, selected, cfg.scopeObservationWindowHours)
-		prog.Update("observing_scopes", 1, 1, fmt.Sprintf("Observed region(s) for %d/%d repeaters", len(observedScopes), len(selected)))
 	}
 
 	features := buildFeatures(selected, sites, calResults, observedScopes, observedUnscopedCounts, scopesAvailable, cfg)

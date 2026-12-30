@@ -37,6 +37,7 @@ type Config struct {
 	Site        SiteConfig        `yaml:"site"`
 	Map         MapConfig         `yaml:"map"`
 	Region      RegionConfig      `yaml:"region"`
+	Regions     []MapRegion       `yaml:"regions"`
 	CoreScope   CoreScopeConfig   `yaml:"corescope"`
 	Beacon      BeaconConfig      `yaml:"beacon"`
 	Source      SourceConfig      `yaml:"source"`
@@ -562,5 +563,5 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("gpu.mode must be \"auto\", \"cpu\", or \"gpu\", got %q", c.GPU.Mode)
 	}
-	return nil
+	return c.validateRegions()
 }
