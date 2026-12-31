@@ -45,7 +45,7 @@
       cfg, $, esc, plural, day, ago, keep, TIERS,
       mast: cfg.propagation.antennaHeightM,
       exag: +(keep.get("hills") || 1.8),
-      tilt: keep.get("tilt") !== "off",
+      tilt: false,
       calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
       data: null,
       tier: "standard",
@@ -63,9 +63,9 @@
       style: root.HopMapStyle.build(colours),
       center: [cfg.mapCenter[1], cfg.mapCenter[0]],
       zoom: cfg.mapZoom - 1, // map tiles here are twice the size Leaflet's were
-      pitch: H.tilt ? 45 : 0,
+      pitch: 0,
       maxPitch: 75,
-      minZoom: 4,
+      minZoom: 3,
       boxZoom: false,
       attributionControl: false,
       canvasContextAttributes: { antialias: true },
@@ -102,12 +102,16 @@
       keep.set("hills", times);
       if (H.tilt) ground();
     };
-    H.setTilt = (on) => {
+    // The 3D button. Tilting the map by hand turns 3D on too, without moving it.
+    H.setTilt = (on, byHand) => {
       H.tilt = on;
-      keep.set("tilt", on ? "on" : "off");
       ground();
-      map.easeTo({ pitch: on ? 52 : 0, bearing: on ? map.getBearing() : 0, duration: H.calm ? 0 : 700 });
+      if (!byHand) map.easeTo({ pitch: on ? 52 : 0, bearing: on ? map.getBearing() : 0, duration: H.calm ? 0 : 700 });
+      H.onTilt?.();
     };
+    map.on("pitch", (e) => {
+      if (!H.tilt && e.originalEvent && map.getPitch() > 1) H.setTilt(true, true);
+    });
 
     // No scopes picked is the whole map; several are added together.
     H.useScopes = (names, tier) => {
@@ -149,26 +153,27 @@
         root.HopBeam.fromSlice(slice, { clear: colours.beam, blocked: colours.blocked, edge: colours.edging }),
       );
 
-    // Frames all the places. A tilted map cuts its corners off, so it then
-    // backs away until they fit.
+    // The view to open on: the area in the settings, or every repeater, centred
+    // in the part of the map no panel covers.
     H.showAll = (list) => {
-      if (!list.length) return;
       // Leaves out the odd repeater with a wrong position.
       const ends = (k) => {
         const v = list.map((r) => r[k]).sort((a, b) => a - b),
           odd = Math.floor(v.length * 0.005);
         return [v[odd], v[v.length - 1 - odd]];
       };
-      const [s, n] = ends("lat"),
-        [w, e] = ends("lon");
-      map.fitBounds([[w, s], [e, n]], { padding: 20, maxZoom: 9, pitch: map.getPitch(), bearing: 0, duration: 0 }); // prettier-ignore
-      const box = map.getCanvas().getBoundingClientRect(),
-        fits = ([x, y]) => {
-          const p = map.project([x, y]);
-          return p.x >= 10 && p.y >= 10 && p.x <= box.width - 10 && p.y <= box.height - 10;
-        };
-      const corners = [[w, s], [w, n], [e, s], [e, n]]; // prettier-ignore
-      for (let i = 0; i < 15 && !corners.every(fits); i++) map.jumpTo({ zoom: map.getZoom() - 0.1 });
+      let area = cfg.mapArea;
+      if (!area) {
+        if (!list.length) return;
+        const [s, n] = ends("lat"),
+          [w, e] = ends("lon");
+        area = [s, w, n, e];
+      }
+      const [s, w, n, e] = area,
+        box = map.getContainer().getBoundingClientRect(),
+        side = document.querySelector(".stack")?.getBoundingClientRect(),
+        covered = side?.width && side.width < box.width / 3 ? box.right - side.left : 0;
+      map.fitBounds([[w, s], [e, n]], { padding: { top: 12, bottom: 12, left: 12, right: 12 + covered }, maxZoom: 9, duration: 0 }); // prettier-ignore
     };
 
     // The nearest town or village the map has loaded, or "" if there's none.

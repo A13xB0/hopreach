@@ -103,13 +103,15 @@ test("map detail starts on the best there is, and remembers a change", async ({ 
   await expect(detail).toHaveValue(options.at(-1));
 });
 
-test("3D tilts the map and back, and is remembered", async ({ page }) => {
+test("the 3D button tilts the map and back, and it always opens flat", async ({ page }) => {
   await gotoReady(page);
   const pitch = () => page.evaluate(() => Math.round(window.HopPage.H.map.getPitch()));
+  await page.click("#three");
   await expect(page.locator("#three")).toHaveAttribute("aria-pressed", "true");
-  expect(await pitch()).toBeGreaterThan(20);
+  await expect.poll(pitch).toBeGreaterThan(20);
   await page.click("#three");
   await expect.poll(pitch).toBe(0);
+  await page.click("#three");
   await gotoReady(page);
   expect(await pitch()).toBe(0);
 });
@@ -206,13 +208,31 @@ test("says so when the map library doesn't download", async ({ page }) => {
   await expect(page.locator("#error-banner")).toContainText("didn't download");
 });
 
-test("opens on every repeater, not one place", async ({ page }) => {
+test("opens flat on the whole area, centred beside the panel", async ({ page }) => {
   await gotoReady(page);
-  const seen = await page.evaluate(() => {
-    const { map, shown } = window.HopPage.H,
-      { width, height } = map.getCanvas().getBoundingClientRect(),
-      on = shown.map((r) => map.project([r.lon, r.lat])).filter((p) => p.x > 0 && p.y > 0 && p.x < width && p.y < height);
-    return shown.length ? on.length / shown.length : 1;
+  const at = await page.evaluate(() => {
+    const { map, shown, tilt, cfg } = window.HopPage.H,
+      { width, height, right } = map.getContainer().getBoundingClientRect(),
+      free = width - (right - document.querySelector(".stack").getBoundingClientRect().left),
+      ends = cfg.mapArea ? [[cfg.mapArea[1], cfg.mapArea[0]], [cfg.mapArea[3], cfg.mapArea[2]]].map((p) => map.project(p)) : null,
+      on = shown.map((r) => map.project([r.lon, r.lat])).filter((p) => p.x > 0 && p.y > 0 && p.x < free && p.y < height);
+    return { tilt, pitch: map.getPitch(), seen: shown.length ? on.length / shown.length : 1, off: ends && [(ends[0].x + ends[1].x - free) / 2, (ends[0].y + ends[1].y - height) / 2] };
   });
-  expect(seen).toBeGreaterThan(0.98);
+  expect(at.tilt).toBe(false);
+  expect(at.pitch).toBe(0);
+  expect(at.seen).toBeGreaterThan(0.98);
+  for (const px of at.off || []) expect(Math.abs(px)).toBeLessThan(15);
+});
+
+test("dragging with the right button tilts the map and turns 3D on", async ({ page }) => {
+  await gotoReady(page);
+  await expect(page.locator("#three")).toHaveAttribute("aria-pressed", "false");
+  await page.mouse.move(500, 450);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(500, 330, { steps: 8 });
+  await page.mouse.up({ button: "right" });
+  await expect(page.locator("#three")).toHaveAttribute("aria-pressed", "true");
+  const { pitch, ground } = await page.evaluate(() => ({ pitch: window.HopPage.H.map.getPitch(), ground: !!window.HopPage.H.map.getTerrain() }));
+  expect(pitch).toBeGreaterThan(10);
+  expect(ground).toBe(true);
 });

@@ -84,6 +84,9 @@ type MapConfig struct {
 	CenterLat float64 `yaml:"center_lat"`
 	CenterLon float64 `yaml:"center_lon"`
 	Zoom      int     `yaml:"zoom"`
+	// Area is what the map opens on: south, west, north, east. Empty: every
+	// repeater.
+	Area []float64 `yaml:"area"`
 
 	// Unused since the 3D map. Still read, so older config files load.
 	ClusterMarkers bool   `yaml:"cluster_markers"`

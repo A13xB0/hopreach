@@ -71,6 +71,7 @@ type jsConfig struct {
 	SiteSubtitle   string    `json:"siteSubtitle"`
 	MapCenter      []float64 `json:"mapCenter"`
 	MapZoom        int       `json:"mapZoom"`
+	MapArea        []float64 `json:"mapArea,omitempty"`
 	DataURL        string    `json:"dataUrl"`
 	MetaURL        string    `json:"metaUrl"`
 	DemZoom        int       `json:"demZoom"`
@@ -110,6 +111,9 @@ func buildJSConfig(yc yconfig.Config, logoURL string) jsConfig {
 	c.HomeURL = yc.Site.HomeURL
 	c.MapCenter = []float64{yc.Map.CenterLat, yc.Map.CenterLon}
 	c.MapZoom = yc.Map.Zoom
+	if len(yc.Map.Area) == 4 {
+		c.MapArea = yc.Map.Area
+	}
 	c.DataURL = "data/repeaters.geojson"
 	c.MetaURL = "data/meta.json"
 	c.DemZoom = yc.Terrain.DEMZoom

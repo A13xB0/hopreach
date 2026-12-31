@@ -27,7 +27,7 @@ test("repeater names appear alphabetically in the message-sender dropdown and re
     plans[plan.id] = plan;
     localStorage.setItem("hopreach.plans", JSON.stringify(plans));
   }, UNORDERED_PLAN);
-  await gotoReady(page, "/", { flat: true });
+  await gotoReady(page);
 
   await page.click("#plan-toggle");
   await openPlan(page, UNORDERED_PLAN.id);
