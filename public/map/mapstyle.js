@@ -80,7 +80,7 @@
           encoding: "terrarium",
           attribution: "Heights: Mapzen, AWS",
         },
-        reach: { type: "raster", tiles: ["reach://{z}/{x}/{y}"], tileSize: 256, minzoom: 4, maxzoom: 12 },
+        reach: { type: "raster", tiles: ["reach://{z}/{x}/{y}"], tileSize: 512, minzoom: 3, maxzoom: 11 },
         repeaters: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       },
       sky: {

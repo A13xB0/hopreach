@@ -60,20 +60,18 @@
     return job;
   }
 
-  // The same repaired heights as map tiles, for the 3D ground and its shading.
-  function serve() {
-    root.maplibregl.addProtocol("heights", async ({ url }) => {
-      const h = await heights(...url.split("://")[1].split("/").map(Number)),
-        px = new Uint8ClampedArray(SIZE * SIZE * 4);
-      for (let i = 0, j = 0; i < SIZE * SIZE; i++, j += 4) {
-        const v = (h ? h[i] : 0) + 32768;
-        px[j] = v >> 8;
-        px[j + 1] = v & 255;
-        px[j + 2] = (v % 1) * 256;
-        px[j + 3] = 255;
-      }
-      return { data: await createImageBitmap(new ImageData(px, SIZE, SIZE)) };
-    });
+  // The same repaired heights as a map tile, for the 3D ground and its shading.
+  async function picture(z, x, y) {
+    const h = await heights(z, x, y),
+      px = new Uint8ClampedArray(SIZE * SIZE * 4);
+    for (let i = 0, j = 0; i < SIZE * SIZE; i++, j += 4) {
+      const v = (h ? h[i] : 0) + 32768;
+      px[j] = v >> 8;
+      px[j + 1] = v & 255;
+      px[j + 2] = (v % 1) * 256;
+      px[j + 3] = 255;
+    }
+    return new ImageData(px, SIZE, SIZE);
   }
 
   const metresPerPx = (lat, z) => (40075017 * Math.cos((lat * Math.PI) / 180)) / 2 ** z / SIZE;
@@ -94,9 +92,21 @@
     if (z > TOP) return null;
     const h = await heights(z, x, y).catch(() => null);
     if (!h) return null;
-    const size = Float64Array.from({ length: SIZE }, (_, py) => metresPerPx(latAt(y + (py + 0.5) / SIZE), z)),
-      steep = z < 10 ? 3.4 : 2.4;
-    return (px, py) => light(...rise(h, px, py, size[py]), steep);
+    const steep = z < 9 ? 3.4 : 2.4,
+      lit = new Float32Array(SIZE * SIZE);
+    for (let py = 0; py < SIZE; py++) {
+      const m = metresPerPx(latAt(y + (py + 0.5) / SIZE), z);
+      for (let px = 0; px < SIZE; px++) lit[py * SIZE + px] = light(...rise(h, px, py, m), steep);
+    }
+    // Blended between pixels, since the coverage is drawn finer than this.
+    return (u, v) => {
+      const fx = Math.max(0, Math.min(SIZE - 1.001, u * SIZE - 0.5)),
+        fy = Math.max(0, Math.min(SIZE - 1.001, v * SIZE - 0.5)),
+        i = Math.floor(fy) * SIZE + Math.floor(fx),
+        a = fx % 1,
+        b = fy % 1;
+      return (lit[i] * (1 - a) + lit[i + 1] * a) * (1 - b) + (lit[i + SIZE] * (1 - a) + lit[i + SIZE + 1] * a) * b;
+    };
   }
 
   // Height and steepness at one spot.
@@ -163,7 +173,7 @@
     map.addSource("hills-fine", {
       type: "raster-dem",
       tiles: ["heights://{z}/{x}/{y}"],
-      tileSize: 256,
+      tileSize: 512,
       maxzoom: 12,
       encoding: "terrarium",
     });
@@ -253,5 +263,5 @@
     for (const l of ["contour", "contour-height"])
       if (map.getLayer(l)) map.setLayoutProperty(l, "visibility", on ? "visible" : "none");
   };
-  return { light, slope, shade, at, over, serve, dress, contours, TINT };
+  return { light, slope, shade, at, over, picture, dress, contours, TINT };
 });

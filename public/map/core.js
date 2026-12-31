@@ -53,14 +53,10 @@
     };
     const colours = root.HopMapStyle.colours(),
       dressers = [];
-    let field = null;
-    root.HopHills.serve();
-    root.HopField.serve(
-      "reach",
-      () => field,
-      () => ({ ...colours, full: cfg.propagation.marginGreenDb }),
-      root.HopHills.shade,
-    );
+    const tiles = root.HopTiles.create({
+      dem: cfg.demTileURLBase,
+      colours: { weak: colours.weak, strong: colours.strong, full: cfg.propagation.marginGreenDb },
+    });
 
     const map = (H.map = new maplibregl.Map({
       container: "map",
@@ -120,7 +116,8 @@
         green = cfg.propagation.marginGreenDb,
         use = names.length ? names.map((n) => scoped[n]).filter(Boolean) : [whole].filter(Boolean),
         fields = use.map((c) => root.HopField.serverField(c, green));
-      field = H.field = fields.length === 1 ? fields[0] : root.HopScopes.together(fields);
+      H.field = fields.length === 1 ? fields[0] : root.HopScopes.together(fields);
+      tiles.use(use);
       map.getSource("reach")?.setTiles([`reach://{z}/{x}/{y}?${Date.now()}`]);
     };
     // Several things can hide the coverage; it shows when none of them does.
