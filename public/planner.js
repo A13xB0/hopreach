@@ -703,12 +703,13 @@
 
     try {
       const grid = await Terrain.buildLocalGrid(cfg.demTileURLBase, zoom, bounds);
+      const lost = (await HopClutter.load(cfg.propagation))(lat, lon);
       const found = [];
       for (const r of candidates) {
         const d = Propagation.haversineKm(lat, lon, r.lat, r.lon);
         if (d < 0.01) continue;
-        const txHeightASL = grid.at(r.lat, r.lon) + cfg.propagation.antennaHeightM;
-        const margin = Propagation.pathMargin(grid, S.companionPinPropagation, r.lat, r.lon, txHeightASL, lat, lon, d);
+        const txHeightASL = grid.at(r.lat, r.lon) + (r.fittedHeightM ?? cfg.propagation.antennaHeightM);
+        const margin = Propagation.pathMargin(grid, S.companionPinPropagation, r.lat, r.lon, txHeightASL, lat, lon, d) + (r.fittedGainDb || 0) - lost;
         if (margin >= 0) found.push({ id: r.id, label: r.label, isReal: false, lat: r.lat, lon: r.lon, distanceKm: d, marginDb: margin });
       }
       found.sort((a, b) => b.marginDb - a.marginDb);

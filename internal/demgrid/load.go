@@ -149,6 +149,9 @@ func HeightAt(lat, lon float64, zoom int, cacheDir, tileURLBase string, client *
 		return 0, err
 	}
 	defer g.Close()
+	if g.MissingTiles > 0 {
+		return 0, fmt.Errorf("demgrid: no terrain at %.5f, %.5f", lat, lon)
+	}
 	return g.At(lat, lon), nil
 }
 

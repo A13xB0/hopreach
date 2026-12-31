@@ -14,7 +14,7 @@ func TestCoveredMatchesTheMapsOwnRaster(t *testing.T) {
 		return 150 + 120*math.Sin(lon*90)*math.Cos(lat*130)
 	})
 	p := newTestHandler(hilly).cfg.Propagation
-	from := []Place{{56.00, -3.00, 3}, {56.10, -3.20, 8}, {55.95, -2.85, 3}}
+	from := []Place{{Lat: 56.00, Lon: -3.00, MastM: 3}, {Lat: 56.10, Lon: -3.20, MastM: 8}, {Lat: 55.95, Lon: -2.85, MastM: 3}}
 	r := newRaster(around(from, 12))
 	r.readGround(hilly)
 	got, err := r.covered(context.Background(), hilly, p, from)

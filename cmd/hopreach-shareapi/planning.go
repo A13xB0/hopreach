@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hopreach/internal/clutter"
 	"log"
 	"net/http"
 	"path/filepath"
@@ -32,7 +33,9 @@ func planningConfig(c yconfig.Config) planapi.Config {
 			AntennaHeightM: p.AntennaHeightM, RxHeightM: p.RxHeightM,
 			MaxRangeKm: p.MaxRangeKm, MarginGreenDB: p.MarginGreenDB,
 		},
-		DEMZoom: c.Terrain.DEMZoom, DEMCacheDir: c.Terrain.DEMCacheDir, DEMTileURL: c.Terrain.DEMTileURLBase,
+		Loss:        clutter.Loss{TreesDB: p.TreeLossDB, BuiltDB: p.BuiltLossDB, AlwaysDB: p.ListenerLossDB},
+		ClutterFile: c.Terrain.ClutterFile,
+		DEMZoom:     c.Terrain.DEMZoom, DEMCacheDir: c.Terrain.DEMCacheDir, DEMTileURL: c.Terrain.DEMTileURLBase,
 		AccessFile:    c.Planning.AccessFile,
 		TestsFile:     filepath.Join(c.OutputDir, meshmapper.FileName),
 		RepeatersFile: filepath.Join(c.OutputDir, "repeaters.geojson"),

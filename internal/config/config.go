@@ -259,6 +259,9 @@ type TerrainConfig struct {
 	DEMZoom        int    `yaml:"dem_zoom"`
 	DEMCacheDir    string `yaml:"dem_cache_dir"`
 	DEMTileURLBase string `yaml:"dem_tile_url_base"`
+	// ClutterFile is a map of trees and buildings from tools/build-clutter.py.
+	// Empty: bare ground everywhere.
+	ClutterFile string `yaml:"clutter_file"`
 }
 
 // PropagationConfig is the RF link-budget/terrain model, shared verbatim by
@@ -275,6 +278,11 @@ type PropagationConfig struct {
 	RxHeightM       float64 `yaml:"rx_height_m"`
 	MaxRangeKm      float64 `yaml:"max_range_km"`
 	MarginGreenDB   float64 `yaml:"margin_green_db"`
+
+	// What someone on the ground loses: see clutter.Loss.
+	TreeLossDB     float64 `yaml:"tree_loss_db"`
+	BuiltLossDB    float64 `yaml:"built_loss_db"`
+	ListenerLossDB float64 `yaml:"listener_loss_db"`
 }
 
 // CoverageConfig controls the four coverage-raster tiers (Standard,
@@ -297,14 +305,11 @@ type CoverageConfig struct {
 	CalibratedPrecisionRequiresGPU bool `yaml:"calibrated_precision_requires_gpu"`
 }
 
-// CalibrationConfig controls the position-calibration search — see
-// internal/calibration for the scoring/search model itself.
+// CalibrationConfig controls working out each repeater's height, antenna and
+// position from who hears it: see internal/siting.
 type CalibrationConfig struct {
-	MinLinks          int     `yaml:"min_links"`
-	NeedsScore        float64 `yaml:"needs_score"`
-	MaxOffsetM        float64 `yaml:"max_offset_m"`
-	MinImprovementPct float64 `yaml:"min_improvement_pct"`
-	ReachDays         int     `yaml:"reach_days"`
+	MaxOffsetM float64 `yaml:"max_offset_m"`
+	ReachDays  int     `yaml:"reach_days"`
 }
 
 // GPUConfig controls local GPU compute and, optionally, dispatching to a
@@ -440,6 +445,8 @@ func Default() Config {
 			RxHeightM:       2,
 			MaxRangeKm:      100,
 			MarginGreenDB:   15,
+			TreeLossDB:      12,
+			BuiltLossDB:     10,
 		},
 		Coverage: CoverageConfig{
 			ImageWidth:                     2000,
@@ -454,11 +461,8 @@ func Default() Config {
 			CalibratedPrecisionRequiresGPU: false,
 		},
 		Calibration: CalibrationConfig{
-			MinLinks:          2,
-			NeedsScore:        5,
-			MaxOffsetM:        300,
-			MinImprovementPct: 20,
-			ReachDays:         14,
+			MaxOffsetM: 300,
+			ReachDays:  14,
 		},
 		GPU: GPUConfig{
 			Mode: "auto",

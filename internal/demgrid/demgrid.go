@@ -109,8 +109,8 @@ func latToTileY(lat float64, z int) float64 {
 func (g *Grid) At(lat, lon float64) float64 {
 	xf := lonToTileX(lon, g.Zoom) - float64(g.MinTileX)
 	yf := latToTileY(lat, g.Zoom) - float64(g.MinTileY)
-	px := xf * tileSize
-	py := yf * tileSize
+	px := xf*tileSize - 0.5 // a height belongs to the middle of its pixel
+	py := yf*tileSize - 0.5
 
 	px = clampF(px, 0, float64(g.Width-1))
 	py = clampF(py, 0, float64(g.Height-1))

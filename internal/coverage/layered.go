@@ -21,6 +21,7 @@ type Detail struct {
 	TileURLBase string
 	Client      *http.Client
 	Propagation propagation.Params
+	Around      Ground
 	MaxAlpha    uint8
 }
 
@@ -34,13 +35,12 @@ func RasterLayered(engine *compute.Engine, bounds propagation.Bounds, sites []pr
 	if err != nil {
 		return nil, bounds, err
 	}
-	rangeKm := propagation.LinkBudgetMaxRangeKm(d.Propagation)
-
 	var keys, partial []layers.Key
 	seen := map[layers.Key]bool{}
 	todo := map[layers.Key]propagation.Site{}
 	for _, s := range sites {
-		k := layers.Key{Lattice: lattice, Zoom: d.Zoom, Range: rangeKm, Params: d.Propagation, Lat: s.Lat, Lon: s.Lon, HeightM: s.TxHeightM}
+		p := d.Propagation.WithGain(s.GainDB)
+		k := layers.Key{Lattice: lattice, Zoom: d.Zoom, Range: propagation.LinkBudgetMaxRangeKm(p), Params: p, Lat: s.Lat, Lon: s.Lon, HeightM: s.TxHeightM}
 		if seen[k] {
 			continue // two repeaters in the same place cover the same ground
 		}
@@ -54,9 +54,9 @@ func RasterLayered(engine *compute.Engine, bounds propagation.Bounds, sites []pr
 
 	order := nearestFirst(todo)
 	for i, k := range order {
-		w := lattice.Around(k.Lat, k.Lon, rangeKm)
+		w := lattice.Around(k.Lat, k.Lon, k.Range)
 		margins, missing, err := engine.Layer(compute.LayerJob{
-			Site: todo[k], Bounds: lattice.Bounds(w), Cols: w.Cols, Rows: w.Rows, RangeKm: rangeKm, Propagation: d.Propagation,
+			Site: todo[k], Bounds: lattice.Bounds(w), Cols: w.Cols, Rows: w.Rows, RangeKm: k.Range, Propagation: k.Params,
 			Zoom: d.Zoom, CacheDir: d.CacheDir, TileURLBase: d.TileURLBase, Client: d.Client,
 		})
 		if err != nil {
@@ -84,7 +84,9 @@ func RasterLayered(engine *compute.Engine, bounds propagation.Bounds, sites []pr
 	if err := store.Prune(); err != nil {
 		log.Printf("coverage: tidying old layers: %v", err)
 	}
-	return marginsToImage(margins, frame.Cols/factor, frame.Rows/factor, d.Propagation, d.MaxAlpha), lattice.Bounds(frame), nil
+	drawn := lattice.Bounds(frame)
+	d.Around.takeFrom(margins, frame.Cols/factor, frame.Rows/factor, drawn)
+	return marginsToImage(margins, frame.Cols/factor, frame.Rows/factor, d.Propagation, d.MaxAlpha), drawn, nil
 }
 
 // nearestFirst orders the layers so each is close to the one before, as they

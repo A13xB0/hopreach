@@ -6,10 +6,12 @@
   "use strict";
 
   function calibration(p) {
-    if (p.calibration_score_before == null) return null;
-    return p.calibrated
-      ? `Moved ${p.calibration_offset_m} m (score ${p.calibration_score_before} to ${p.calibration_score_after})`
-      : `Not moved (score ${p.calibration_score_before})`;
+    if (p.calibrated_height_m == null) return null;
+    if (!p.calibrated) return "Not enough heard to tell";
+    const g = p.calibrated_gain_db,
+      antenna = g ? `antenna ${Math.abs(g)} dB ${g > 0 ? "better" : "worse"} than usual` : "usual antenna",
+      moved = p.calibration_offset_m ? `, ${p.calibration_offset_m} m from where it says` : "";
+    return `Acts like ${p.calibrated_height_m} m up, ${antenna}${moved}`;
   }
 
   function rows(p) {
@@ -21,7 +23,7 @@
       ["First seen", p.first_seen ? new Date(p.first_seen).toLocaleDateString() : null],
       ["Scope it reports", p.default_scope],
       ["Scopes heard", seen.length ? seen.join(", ") : null],
-      ["Position", calibration(p)],
+      ["Set-up (our guess)", calibration(p)],
       ["Key", (p.public_key || "").slice(0, 12)],
     ].filter(([, v]) => v !== null && v !== undefined && v !== "");
   }

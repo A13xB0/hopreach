@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"time"
 
+	"hopreach/internal/clutter"
 	"hopreach/internal/propagation"
 )
 
@@ -31,8 +32,10 @@ type Config struct {
 	DEMZoom     int
 	DEMCacheDir string
 	DEMTileURL  string
-	AccessFile  string // roads, tracks and buildings; empty for none
-	TestsFile   string // measured.json, what people's radio tests found; empty for none
+	Loss        clutter.Loss // for people on the ground
+	ClutterFile string       // trees and buildings; empty for none
+	AccessFile  string       // roads, tracks and buildings; empty for none
+	TestsFile   string       // measured.json, what people's radio tests found; empty for none
 	// RepeatersFile is the map's own repeaters.geojson. Its dates tell which
 	// tests are older than a repeater nearby.
 	RepeatersFile string
@@ -44,6 +47,7 @@ type Handler struct {
 	cfg    Config
 	load   loader
 	access *accessMap // nil when there isn't one
+	around listening
 	busy   chan struct{}
 }
 
@@ -56,7 +60,24 @@ func New(cfg Config) *Handler {
 			log.Printf("planapi: choosing sites without the access map: %v", err)
 		}
 	}
+	var err error
+	h.around.loss = cfg.Loss
+	if h.around.clutter, err = clutter.Read(cfg.ClutterFile); err != nil {
+		log.Printf("planapi: going without trees and buildings: %v", err)
+	}
 	return h
+}
+
+// listening is what's around people on the ground, and what it costs them.
+type listening struct {
+	clutter *clutter.Map
+	loss    clutter.Loss
+}
+
+// at is p for someone listening at a place.
+func (a listening) at(p propagation.Params, lat, lon float64) propagation.Params {
+	p.FadeMarginDB += a.clutter.At(lat, lon, a.loss)
+	return p
 }
 
 // tests is read again for each question, since it changes a few times a day.
@@ -66,6 +87,7 @@ func (h *Handler) tests(r *raster, a Area, loaded propagation.Bounds) *testMap {
 		log.Printf("planapi: answering without radio tests: %v", err)
 	}
 	if t != nil {
+		t.around = h.around
 		if t.newcomers, err = readNewcomers(h.cfg.RepeatersFile, h.cfg.Propagation.AntennaHeightM); err != nil {
 			log.Printf("planapi: answering without the repeaters' dates: %v", err)
 		}

@@ -87,6 +87,7 @@ func (t *testMap) newerThan(grid propagation.Grid, p propagation.Params, s squar
 		i  int
 		km float64
 	}
+	p = t.around.at(p, s.Lat, s.Lon)
 	var able []near
 	for i, n := range t.newcomers {
 		if d := n.kmTo(s.Place); n.first > s.seen && d <= p.MaxRangeKm {

@@ -150,9 +150,12 @@ plan runs at a time.
 
 ## What it can't tell you
 
-- Trees and buildings aren't modelled, beyond the fixed `fade_margin_db`.
+- Trees and buildings are an average around each place on the map, where the
+  instance has a map of them. A single wood or tower on the path isn't modelled.
+- Repeaters on the map use the height and antenna worked out for them, not the
+  `mast_m` asked for. Those are what each one acts like, not measurements.
 - Every radio is assumed to be the same, so a link gets one margin for both
   directions. Real links can differ.
-- The ground is checked about every 50 m, further apart on paths over 15 km. On
+- The ground is checked about every 50 m, further apart on paths over 30 km. On
   a hilltop, a position 100 m out can change the answer.
 - Lochs above sea level count as land.

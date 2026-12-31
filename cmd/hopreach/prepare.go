@@ -99,6 +99,10 @@ type jsConfig struct {
 		RxHeightM        float64 `json:"rxHeightM"`
 		MaxRangeKm       float64 `json:"maxRangeKm"`
 		MarginGreenDb    float64 `json:"marginGreenDb"`
+		TreeLossDb       float64 `json:"treeLossDb"`
+		BuiltLossDb      float64 `json:"builtLossDb"`
+		ListenerLossDb   float64 `json:"listenerLossDb"`
+		ClutterURL       string  `json:"clutterUrl,omitempty"`
 	} `json:"propagation"`
 }
 
@@ -132,6 +136,12 @@ func buildJSConfig(yc yconfig.Config, logoURL string) jsConfig {
 	c.Propagation.RxHeightM = yc.Propagation.RxHeightM
 	c.Propagation.MaxRangeKm = yc.Propagation.MaxRangeKm
 	c.Propagation.MarginGreenDb = yc.Propagation.MarginGreenDB
+	c.Propagation.TreeLossDb = yc.Propagation.TreeLossDB
+	c.Propagation.BuiltLossDb = yc.Propagation.BuiltLossDB
+	c.Propagation.ListenerLossDb = yc.Propagation.ListenerLossDB
+	if yc.Terrain.ClutterFile != "" {
+		c.Propagation.ClutterURL = "/data/" + clutterName
+	}
 	return c
 }
 

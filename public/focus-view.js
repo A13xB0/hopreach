@@ -120,7 +120,7 @@
     setStatus("Loading terrain…");
     ensureWorker().postMessage({
       generation: ++S.job,
-      sites: [{ id: S.pubkey, lat: ll.lat, lon: ll.lng, isReal: true, label: S.name }],
+      sites: [{ id: S.pubkey, lat: ll.lat, lon: ll.lng, isReal: true, label: S.name, ...MC.setupOf?.(S.pubkey) }],
       realRepeaters: [],
       config: { demTileURLBase: cfg.demTileURLBase, demZoom: cfg.demZoom, propagation: cfg.propagation },
       imageWidth: FOCUS_WIDTH,

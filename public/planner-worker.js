@@ -6,7 +6,7 @@
 // real repeaters) using the same terrain grid, since there's no observed
 // radio data for a site that doesn't exist yet — unlike real repeaters,
 // whose neighbours come from CoreScope's own reach data (see planner.js).
-importScripts("wasm_exec.js", "wasm-bridge.js", "png.js", "terrain.js", "propagation.js", "meshsim-scenario.js", "meshsim-bridge.js");
+importScripts("wasm_exec.js", "wasm-bridge.js", "png.js", "terrain.js", "propagation.js", "clutter.js", "meshsim-scenario.js", "meshsim-bridge.js");
 
 // The real (nightly, server-side) map searches out to the full link-budget
 // range (often ~100km) because it's computed once a day over the whole
@@ -19,6 +19,11 @@ importScripts("wasm_exec.js", "wasm-bridge.js", "png.js", "terrain.js", "propaga
 const PREVIEW_MAX_RANGE_KM = 35;
 const PREVIEW_ZOOM_CAP = 10;
 const MAX_NEIGHBORS_PER_SITE = 8;
+
+// How a site's own antenna does. A height someone has set stands on its own;
+// otherwise a real repeater has what the server worked out for it.
+const heightOf = (s, p) => s.antennaHeightM ?? s.fittedHeightM ?? p.antennaHeightM;
+const gainOf = (s) => (s.antennaHeightM == null && s.fittedGainDb) || 0;
 
 self.onmessage = async (e) => {
   // Both hang off the same compiled module (wasm/main.go registers
@@ -72,13 +77,12 @@ async function handlePreview({ generation, sites, realRepeaters, config, imageWi
 
     const resolvedSites = sites.map((s) => {
       const groundM = grid.at(s.lat, s.lon);
-      const antennaHeightM = s.antennaHeightM != null ? s.antennaHeightM : propagation.antennaHeightM;
       // isReal/label distinguish a personally-adjusted real repeater (see
       // planner.js's overrides) from a brand-new planned site, so it shows
       // up correctly (real name, "observed"-style styling) when it's
       // *another* site's predicted neighbour, not just when it's the
       // subject of its own prediction.
-      return { id: s.id, lat: s.lat, lon: s.lon, txHeightM: groundM + antennaHeightM, isReal: !!s.isReal, label: s.label || null };
+      return { id: s.id, lat: s.lat, lon: s.lon, txHeightM: groundM + heightOf(s, propagation), gainDb: gainOf(s), isReal: !!s.isReal, label: s.label || null };
     });
 
     // --- neighbour prediction (cheap compared to the raster below) ---
@@ -108,7 +112,7 @@ async function handlePreview({ generation, sites, realRepeaters, config, imageWi
       for (const c of candidates) {
         const d = Propagation.haversineKm(s.lat, s.lon, c.lat, c.lon);
         if (d > rangeKm || d < 0.01) continue;
-        const margin = Propagation.pathMargin(grid, propagation, s.lat, s.lon, s.txHeightM, c.lat, c.lon, d);
+        const margin = Propagation.pathMargin(grid, propagation, s.lat, s.lon, s.txHeightM, c.lat, c.lon, d) + s.gainDb;
         if (margin >= 0) {
           found.push({ id: c.id, label: c.label, isReal: c.isReal, lat: c.lat, lon: c.lon, distanceKm: d, marginDb: margin });
         }
@@ -128,16 +132,18 @@ async function handlePreview({ generation, sites, realRepeaters, config, imageWi
     // Which sites reach each pixel, one bit each (the first 32 sites).
     const reach = new Uint32Array(imageWidth * imageHeight);
 
+    const lostAt = await HopClutter.load(propagation);
     for (let py = 0; py < imageHeight; py++) {
       const lat = north - ((py + 0.5) / imageHeight) * (north - south);
       for (let px = 0; px < imageWidth; px++) {
         const lon = west + ((px + 0.5) / imageWidth) * (east - west);
+        const lost = lostAt(lat, lon);
         let best = -Infinity;
         for (let i = 0; i < resolvedSites.length; i++) {
           const s = resolvedSites[i];
           const d = Propagation.haversineKm(lat, lon, s.lat, s.lon);
           if (d > rangeKm || d < 0.01) continue;
-          const m = Propagation.pathMargin(grid, propagation, s.lat, s.lon, s.txHeightM, lat, lon, d);
+          const m = Propagation.pathMargin(grid, propagation, s.lat, s.lon, s.txHeightM, lat, lon, d) + s.gainDb - lost;
           if (m > best) best = m;
           if (m >= 0 && i < 32) reach[py * imageWidth + px] |= 1 << i;
         }
@@ -758,8 +764,7 @@ async function handleAreaCoverage({ generation, polygon, maxNewSites, existingSi
 
     function resolveSite(s) {
       const groundM = grid.at(s.lat, s.lon);
-      const antennaHeightM = s.antennaHeightM != null ? s.antennaHeightM : propagation.antennaHeightM;
-      return { id: s.id, lat: s.lat, lon: s.lon, txHeightM: groundM + antennaHeightM };
+      return { id: s.id, lat: s.lat, lon: s.lon, txHeightM: groundM + heightOf(s, propagation), gainDb: gainOf(s) };
     }
 
     // Existing infrastructure is free to use, same philosophy as
@@ -772,10 +777,11 @@ async function handleAreaCoverage({ generation, polygon, maxNewSites, existingSi
     const resolvedReal = (realRepeaters || []).filter((r) => !existingIds.has(r.id)).map(resolveSite);
     const baseline = [...resolvedExisting, ...resolvedReal];
 
+    const lostAt = await HopClutter.load(propagation);
     function marginFromSite(site, lat, lon) {
       const d = Propagation.haversineKm(site.lat, site.lon, lat, lon);
       if (d > rangeKm || d < 0.01) return -Infinity;
-      return Propagation.pathMargin(grid, propagation, site.lat, site.lon, site.txHeightM, lat, lon, d);
+      return Propagation.pathMargin(grid, propagation, site.lat, site.lon, site.txHeightM, lat, lon, d) + (site.gainDb || 0) - lostAt(lat, lon);
     }
 
     post({ type: "status", message: "Checking existing coverage…" });

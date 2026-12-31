@@ -40,6 +40,7 @@ type testMap struct {
 	squares   []square
 	rates     [4]float64
 	newcomers []newcomer
+	around    listening
 }
 
 type square struct {
@@ -120,7 +121,7 @@ func (t *testMap) inside(r *raster, a Area, loaded propagation.Bounds) *testMap 
 	if t == nil {
 		return nil
 	}
-	out := &testMap{from: t.from, rates: t.rates}
+	out := &testMap{from: t.from, rates: t.rates, around: t.around}
 	for _, s := range t.squares {
 		if _, ok := r.cellAt(s.Lat, s.Lon); ok && (len(a.Outline) == 0 || a.has(s.Place)) {
 			out.squares = append(out.squares, s)
@@ -146,13 +147,13 @@ func (t *testMap) reachedBy(ctx context.Context, grid propagation.Grid, p propag
 		if d := site.kmTo(s.Place); d > p.MaxRangeKm {
 			margin[i] = hopeless
 		} else {
-			margin[i] = propagation.PathMargin(grid, p, site.Lat, site.Lon, top, s.Lat, s.Lon, d)
+			margin[i] = propagation.PathMargin(grid, t.around.at(p, s.Lat, s.Lon), site.Lat, site.Lon, top, s.Lat, s.Lon, d)
 		}
 		if newer[i] = -1; s.failed && margin[i] >= 0 {
 			newer[i] = t.newerThan(grid, p, s)
 		}
 	})
-	got, rest, fixed := &Tests{}, &testMap{from: t.from, rates: t.rates, newcomers: t.newcomers}, 0.0
+	got, rest, fixed := &Tests{}, &testMap{from: t.from, rates: t.rates, newcomers: t.newcomers, around: t.around}, 0.0
 	counts := map[int]int{}
 	for i, s := range t.squares {
 		if margin[i] < 0 {

@@ -112,8 +112,9 @@ func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) 
 	if err := q.check(); err != nil {
 		return SiteAnswer{}, err
 	}
+	h.useKnown(q.Repeaters)
 	p := q.toHear(h.cfg.Propagation)
-	area := newRaster(q.bounds())
+	area := h.newRaster(q.bounds())
 	near := area.within(q.Repeaters, p.MaxRangeKm)
 
 	loaded := around(append(area.corners(), near...), 1)
@@ -180,7 +181,7 @@ func links(grid propagation.Grid, p propagation.Params, s Place, repeaters []Pla
 			continue
 		}
 		g := propagation.SampleGround(grid, s.Lat, s.Lon, r.Lat, r.Lon)
-		if m := g.Evaluate(p, s.MastM, r.MastM).MarginDB; m >= hopelessDB {
+		if m := g.Evaluate(p, s.MastM, r.MastM).MarginDB + r.gainDB; m >= hopelessDB {
 			out = append(out, SiteLink{Repeater: i, DistanceKm: round(g.DistanceKm, 1), MarginDB: round(m, 1), GroundM: thin(g.HeightM)})
 		}
 	}

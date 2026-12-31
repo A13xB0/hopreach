@@ -108,7 +108,7 @@ Satellite, street and terrain maps can be picked instead. The page needs WebGL.
 A nightly terrain-aware estimate over your whole region, draped over the hills
 in 3D. Tilt the map to see which slope a signal stops at, or turn 3D off for a
 flat map. Four versions are computed — reported vs.
-[calibrated](docs/TECHNICAL.md#position-calibration) positions, each at
+[calibrated](docs/TECHNICAL.md#working-out-each-repeaters-set-up) positions, each at
 standard and high detail — and a dropdown switches between them live.
 Repeaters are pins, coloured active / degraded / silent. Hover over one to see
 the neighbours it has been heard by, as lines through the air.
@@ -275,7 +275,7 @@ See [GPU-accelerated compute](docs/TECHNICAL.md#gpu-accelerated-coverage-compute
 
 | | |
 |---|---|
-| [**Technical reference**](docs/TECHNICAL.md) | How the coverage estimate works, position calibration, the detail tiers, GPU and remote-worker setup, the shared WASM core, full configuration reference, local development, project layout |
+| [**Technical reference**](docs/TECHNICAL.md) | How the coverage estimate works, repeater set-ups, the detail tiers, GPU and remote-worker setup, the shared WASM core, full configuration reference, local development, project layout |
 | [**Simulator model**](docs/simulator-model.md) | The event model, airtime and frame sizing, capture/collision rules, timing, region scoping, and where it deliberately diverges from real firmware |
 | [**Planning API**](docs/PLANNING_API.md) | An optional local HTTP API for asking whether a link would work, what a new repeater would add, or where one should go |
 | [**`config.example.yaml`**](config.example.yaml) | Every setting, documented inline |

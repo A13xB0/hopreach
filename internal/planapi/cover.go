@@ -57,8 +57,9 @@ func (h *Handler) cover(ctx context.Context, q CoverQuestion) (CoverAnswer, erro
 		return CoverAnswer{}, err
 	}
 	p := h.cfg.Propagation
+	h.useKnown(q.Repeaters)
 	hear := q.toHear(p)
-	area := newRaster(around(q.corners(), 1))
+	area := h.newRaster(around(q.corners(), 1))
 	near := area.within(q.Repeaters, p.MaxRangeKm)
 	loaded := around(append(area.corners(), near...), 1)
 	grid, err := h.load(loaded)
@@ -77,7 +78,7 @@ func (h *Handler) cover(ctx context.Context, q CoverQuestion) (CoverAnswer, erro
 	if err != nil {
 		return CoverAnswer{}, err
 	}
-	s := &searchArea{grid: grid, p: p, access: h.access, allowed: q.has}
+	s := &searchArea{around: h.around, grid: grid, p: p, access: h.access, allowed: q.has}
 	mid, km := q.circle()
 	if err := s.look(ctx, mid, km, math.Max(1, km/14), q.MastM); err != nil {
 		return CoverAnswer{}, err

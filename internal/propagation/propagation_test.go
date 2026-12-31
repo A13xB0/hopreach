@@ -207,3 +207,28 @@ func TestComputeMarginsCPUShape(t *testing.T) {
 		t.Errorf("expected a non-NaN margin near the transmitter, got NaN")
 	}
 }
+
+// A ridge 100 m across was stepped over at 60 km when paths had 300 points.
+func TestLongPathsSeeNarrowRidges(t *testing.T) {
+	const km = 60.0
+	missed := 0
+	for i := range 50 {
+		at := 0.4 + 0.004*float64(i)
+		g := narrowRidge{at: at, half: 60.0 / (km * 1000)}
+		if PathMargin(g, testParams(), 56, 0, 300, 56, 1, km) == PathMargin(flatGrid{}, testParams(), 56, 0, 300, 56, 1, km) {
+			missed++
+		}
+	}
+	if missed > 0 {
+		t.Errorf("missed %d of 50 ridges", missed)
+	}
+}
+
+type narrowRidge struct{ at, half float64 }
+
+func (g narrowRidge) At(_, lon float64) float64 {
+	if math.Abs(lon-g.at) <= g.half {
+		return 900
+	}
+	return 0
+}

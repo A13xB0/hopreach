@@ -37,10 +37,17 @@ type raster struct {
 	w, h    int
 	cellKm2 float64
 	ground  []float64
+	around  listening
 }
 
 // cells marks a set of raster cells.
 type cells []bool
+
+func (h *Handler) newRaster(b propagation.Bounds) *raster {
+	r := newRaster(b)
+	r.around = h.around
+	return r
+}
 
 func newRaster(b propagation.Bounds) *raster {
 	hKm := (b.North - b.South) * kmPerDegLat
@@ -90,7 +97,7 @@ func (r *raster) covered(ctx context.Context, grid propagation.Grid, p propagati
 	sites := make([]propagation.Site, len(from))
 	for i, f := range from {
 		g := grid.At(f.Lat, f.Lon)
-		sites[i] = propagation.Site{Lat: f.Lat, Lon: f.Lon, GroundM: g, TxHeightM: g + f.MastM}
+		sites[i] = propagation.Site{Lat: f.Lat, Lon: f.Lon, GroundM: g, TxHeightM: g + f.MastM, GainDB: f.gainDB}
 	}
 	var next atomic.Int64
 	var wg sync.WaitGroup
@@ -132,9 +139,10 @@ func (r *raster) coverBlock(out cells, grid propagation.Grid, p propagation.Para
 				continue
 			}
 			lat, lon := r.centre(x, y)
+			p := r.around.at(p, lat, lon)
 			for _, s := range sites {
 				d := propagation.HaversineKm(lat, lon, s.Lat, s.Lon)
-				if d <= p.MaxRangeKm && propagation.Reaches(grid, p, s.Lat, s.Lon, s.TxHeightM, lat, lon, d) {
+				if d <= p.MaxRangeKm && propagation.Reaches(grid, p.WithGain(s.GainDB), s.Lat, s.Lon, s.TxHeightM, lat, lon, d) {
 					out[i] = true
 					break
 				}

@@ -119,11 +119,13 @@ terrain:
   dem_zoom: 11
   dem_cache_dir: dem-cache
   dem_tile_url_base: https://s3.amazonaws.com/elevation-tiles-prod/terrarium
+  # A map of trees and buildings made by tools/build-clutter.py. Empty: none.
+  clutter_file: ""
 
 # Terrain-aware estimated coverage model: free-space path loss +
 # single-knife-edge diffraction over real elevation data (earth curvature
-# included via the standard k=4/3 refracted-earth correction). Does NOT
-# model foliage or buildings, and assumes one dominant obstruction per path
+# included via the standard k=4/3 refracted-earth correction). Trees and
+# buildings are an average around the listener. It assumes one dominant obstruction per path
 # (not a full multi-edge/Bullington or statistical Longley-Rice model). See
 # README for detail.
 propagation:
@@ -138,8 +140,7 @@ propagation:
   rx_antenna_gain_dbi: 0
   # Realistic SF8/BW62.5kHz chip sensitivity with implementation margin.
   rx_sensitivity_dbm: -124
-  # The only stand-in for everything the model doesn't simulate (foliage,
-  # buildings, other clutter). Raise further if real field reports show the
+  # The stand-in for what the model doesn't simulate, on every path. Raise further if real field reports show the
   # map is still too generous; lower if it's now too conservative versus
   # what people actually observe.
   fade_margin_db: 20
@@ -158,6 +159,14 @@ propagation:
   # Signal margin (dB above sensitivity+fade margin) at which colour reaches
   # full green; 0 dB margin (just barely covered) renders as orange.
   margin_green_db: 15
+  # What someone on the ground loses in the middle of a wood, and of a town.
+  # Used where terrain.clutter_file covers. Links between repeaters don't lose it.
+  tree_loss_db: 12
+  built_loss_db: 10
+  # What someone on the ground loses anywhere. Raise it if the map says "covered"
+  # where people get nothing. Against Scotland's MeshMapper tests, 13 puts the
+  # edge of coverage where half of them worked; with 0 it is about one in six.
+  listener_loss_db: 0
 
 coverage:
   # Raster width in pixels (height follows the region's aspect ratio).
@@ -231,24 +240,12 @@ coverage:
 # the frontend shows a Standard/Calibrated dropdown. See
 # internal/calibration for the full scoring model.
 calibration:
-  # Skip calibration entirely for repeaters with fewer observed links than
-  # this — not enough evidence to act on.
-  min_links: 2
-  # Only bother searching for a better position if the reported position's
-  # score exceeds this ("individual coverage for the ones scored really
-  # inaccurate", not everyone).
-  needs_score: 5
-  # Candidate positions are never more than this far (metres) from the
-  # reported position — keeps a repeater from being moved somewhere
-  # implausible on thin evidence.
+  # Each repeater's height and antenna are worked out from what it does and
+  # doesn't hear, and from MeshMapper tests nearby. If only a different position
+  # explains those, it is moved, but never further than this many metres.
+  # 0 never moves one.
   max_offset_m: 300
-  # Only adopt a candidate position if it improves the score by at least
-  # this percentage — avoids jittering a repeater whose reported position
-  # is already a reasonable fit.
-  min_improvement_pct: 20
-  # Lookback window (days) for the reach-data fetch used for calibration —
-  # deliberately wider than the frontend's neighbour-window default, to
-  # gather as much evidence as possible for the once-a-day scoring pass.
+  # How many days of heard links to ask for.
   reach_days: 14
 
 gpu:
