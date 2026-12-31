@@ -17,7 +17,7 @@ const BROWSER_GLOBALS = new Set([
   "localStorage", "sessionStorage", "setTimeout", "clearTimeout", "requestAnimationFrame",
   "cancelAnimationFrame", "setInterval", "clearInterval", "alert", "confirm", "prompt",
   "Blob", "URL", "FileReader", "TextEncoder", "TextDecoder", "CustomEvent", "Event",
-  "performance", "crypto", "structuredClone", "getComputedStyle", "DOMParser",
+  "performance", "crypto", "structuredClone", "getComputedStyle", "DOMException", "DOMParser",
   "Worker", "Image", "matchMedia", "history", "screen", "AbortController",
   "ResizeObserver", "MutationObserver", "URLSearchParams", "WebAssembly",
   "createImageBitmap", "addEventListener", "removeEventListener", "OffscreenCanvas", "Response", "DecompressionStream", "FinalizationRegistry", "importScripts", "ImageData",

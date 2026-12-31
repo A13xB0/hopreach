@@ -126,40 +126,33 @@
     };
   }
 
-  // Registers name://z/x/y. source() gives the field to draw, colours() the ramp.
-  // light(z, x, y, latAt), if given, says how brightly each pixel's slope is lit.
-  function serve(name, source, colours, light) {
-    maplibregl.addProtocol(name, async ({ url }) => {
-      const [z, x, y] = url.split("://")[1].split("?")[0].split("/").map(Number),
-        size = 256,
-        n = 2 ** z;
-      const latAt = (ty) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n))) * 180) / Math.PI;
-      const west = (x / n) * 360 - 180,
-        span = 360 / n,
-        field = source();
-      const canvas = new OffscreenCanvas(size, size);
-      if (field) {
-        const at = await field.load({ s: latAt(y + 1), n: latAt(y), w: west, e: west + span }, z);
-        const lit = light && (await light(z, x, y, latAt));
-        const ctx = canvas.getContext("2d"),
-          img = ctx.createImageData(size, size),
-          { weak, strong, full } = colours();
-        for (let py = 0; py < size; py++) {
-          const lat = latAt(y + (py + 0.5) / size);
-          for (let px = 0; px < size; px++) {
-            const m = at(lat, west + ((px + 0.5) / size) * span);
-            if (m === null) continue;
-            const t = Math.min(1, m / full),
-              i = (py * size + px) * 4;
-            const l = lit ? lit(px, py) : 1;
-            for (let k = 0; k < 4; k++) img.data[i + k] = (weak[k] + (strong[k] - weak[k]) * t) * (k < 3 ? l : 1);
-          }
-        }
-        ctx.putImageData(img, 0, 0);
-      } else canvas.getContext("2d");
-      return { data: await (await canvas.convertToBlob()).arrayBuffer() };
-    });
+  const PX = 512; // a big tile, so the map has fewer to move
+  // Paints one map tile of a field. light(z, x, y, latAt) gives how brightly the
+  // slope is lit at a place in the tile, each way from 0 to 1.
+  async function paint(field, { weak, strong, full }, light, z, x, y) {
+    const size = PX,
+      n = 2 ** z,
+      west = (x / n) * 360 - 180,
+      span = 360 / n,
+      latAt = (ty) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n))) * 180) / Math.PI,
+      img = new ImageData(size, size);
+    const [at, lit] = await Promise.all([
+      field.load({ s: latAt(y + 1), n: latAt(y), w: west, e: west + span }, z + 1),
+      light(z, x, y, latAt),
+    ]);
+    for (let py = 0; py < size; py++) {
+      const lat = latAt(y + (py + 0.5) / size);
+      for (let px = 0; px < size; px++) {
+        const m = at(lat, west + ((px + 0.5) / size) * span);
+        if (m === null) continue;
+        const t = Math.min(1, m / full),
+          i = (py * size + px) * 4,
+          l = lit ? lit((px + 0.5) / size, (py + 0.5) / size) : 1;
+        for (let k = 0; k < 4; k++) img.data[i + k] = (weak[k] + (strong[k] - weak[k]) * t) * (k < 3 ? l : 1);
+      }
+    }
+    return img;
   }
 
-  root.HopField = { serverField, serve };
+  root.HopField = { serverField, paint };
 })(self);

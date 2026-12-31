@@ -6,6 +6,7 @@
   "Blob",
   "Boolean",
   "CustomEvent",
+  "DOMException",
   "DOMParser",
   "DataView",
   "Date",

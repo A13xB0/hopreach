@@ -608,6 +608,7 @@ public/
   map/                      the 3D map (MapLibre). start.js makes it, page.js loads the data and joins it up; hills, field and squares draw the ground, coverage and tests; gl-*.js give the planner and simulator the small part of Leaflet's API they use
   wasm-bridge.js, wasm_exec.js*, hopreach.wasm*   Go/WebAssembly runtime + the compiled module (*generated, not committed — see Local development)
   terrain.js, propagation.js   thin JS bindings over the WASM module, plus tile fetch/cache (browser fetch + canvas decode)
+  tile-worker.js, map/tiles.js    makes the map's coverage and height tiles in the background
   planner.js, planner-worker.js   the planning UI (add-repeater, personal adjustments, line-of-sight, connect repeaters, cover an area, save/load/export/import/share, KML export, companion pin)
 docker/
   entrypoint.sh          mkdir → hopreach -prepare → cron+tail → background initial run → background share API → exec nginx
