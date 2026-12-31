@@ -19,6 +19,13 @@ type Tests struct {
 	Tried       int `json:"tried"`
 	Failed      int `json:"failed"`
 	LikelyFixed int `json:"likely_fixed"` // of those failed, going by how often the estimate comes true
+
+	// Failed before a repeater that should now reach them was first heard.
+	// Not in LikelyFixed.
+	MaybeFixed int     `json:"maybe_already_fixed"`
+	Newer      []Newer `json:"newer_repeaters,omitempty"`
+	First      int64   `json:"first_test,omitempty"` // Unix seconds
+	Last       int64   `json:"last_test,omitempty"`
 }
 
 // Tested says where the tests came from.
@@ -29,14 +36,16 @@ type Tested struct {
 
 // testMap is the tests on one question's ground.
 type testMap struct {
-	from    Tested
-	squares []square
-	rates   [4]float64
+	from      Tested
+	squares   []square
+	rates     [4]float64
+	newcomers []newcomer
 }
 
 type square struct {
 	Place
 	failed bool
+	seen   int64
 }
 
 // readTests reads the measured squares, or gives nil when there are none.
@@ -58,7 +67,7 @@ func readTests(path string) (*testMap, error) {
 	t := &testMap{from: Tested{Source: m.Source, AsOf: m.GeneratedAt}, rates: rates(m.Cells)}
 	for _, c := range m.Cells {
 		lat, lon := m.Centre(c)
-		t.squares = append(t.squares, square{Place: Place{Lat: lat, Lon: lon}, failed: c.Result() == meshmapper.Failed})
+		t.squares = append(t.squares, square{Place: Place{Lat: lat, Lon: lon}, failed: c.Result() == meshmapper.Failed, seen: c.Seen})
 	}
 	return t, nil
 }
@@ -105,8 +114,9 @@ func (t *testMap) source() *Tested {
 	return &t.from
 }
 
-// inside keeps the tests on the ground a question is about.
-func (t *testMap) inside(r *raster, a Area) *testMap {
+// inside keeps the tests on the ground a question is about, and the newcomers
+// on the terrain loaded for it.
+func (t *testMap) inside(r *raster, a Area, loaded propagation.Bounds) *testMap {
 	if t == nil {
 		return nil
 	}
@@ -114,6 +124,11 @@ func (t *testMap) inside(r *raster, a Area) *testMap {
 	for _, s := range t.squares {
 		if _, ok := r.cellAt(s.Lat, s.Lon); ok && (len(a.Outline) == 0 || a.has(s.Place)) {
 			out.squares = append(out.squares, s)
+		}
+	}
+	for _, n := range t.newcomers {
+		if n.Lat > loaded.South && n.Lat < loaded.North && n.Lon > loaded.West && n.Lon < loaded.East {
+			out.newcomers = append(out.newcomers, n)
 		}
 	}
 	return out
@@ -124,7 +139,7 @@ func (t *testMap) reachedBy(ctx context.Context, grid propagation.Grid, p propag
 	if t == nil {
 		return nil, nil, nil
 	}
-	margin := make([]float64, len(t.squares))
+	margin, newer := make([]float64, len(t.squares)), make([]int, len(t.squares))
 	top := grid.At(site.Lat, site.Lon) + site.MastM
 	err := parallel(ctx, len(t.squares), func(i int) {
 		s := t.squares[i]
@@ -133,19 +148,34 @@ func (t *testMap) reachedBy(ctx context.Context, grid propagation.Grid, p propag
 		} else {
 			margin[i] = propagation.PathMargin(grid, p, site.Lat, site.Lon, top, s.Lat, s.Lon, d)
 		}
+		if newer[i] = -1; s.failed && margin[i] >= 0 {
+			newer[i] = t.newerThan(grid, p, s)
+		}
 	})
-	got, rest, fixed := &Tests{}, &testMap{from: t.from, rates: t.rates}, 0.0
+	got, rest, fixed := &Tests{}, &testMap{from: t.from, rates: t.rates, newcomers: t.newcomers}, 0.0
+	counts := map[int]int{}
 	for i, s := range t.squares {
 		if margin[i] < 0 {
 			rest.squares = append(rest.squares, s)
 			continue
 		}
 		got.Tried++
-		if s.failed {
-			got.Failed++
+		got.Last = max(got.Last, s.seen)
+		if got.First == 0 || s.seen < got.First {
+			got.First = s.seen
+		}
+		if !s.failed {
+			continue
+		}
+		got.Failed++
+		if newer[i] >= 0 {
+			got.MaybeFixed++
+			counts[newer[i]]++
+		} else {
 			fixed += t.rates[strength(margin[i])]
 		}
 	}
+	got.Newer = t.newer(counts)
 	got.LikelyFixed = int(math.Round(fixed))
 	return got, rest, err
 }

@@ -3,6 +3,7 @@ package planapi
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"hopreach/internal/meshmapper"
@@ -30,7 +31,7 @@ func TestSiteCountsTheTestsItWouldReach(t *testing.T) {
 	if a.Tests == nil || a.Tests.Source != "MeshMapper" || a.Tests.AsOf != 1798000000 {
 		t.Fatalf("where they came from = %+v", a.Tests)
 	}
-	if got, want := *a.Sites[0].Tests, (Tests{Tried: 3, Failed: 2, LikelyFixed: 2}); got != want {
+	if got, want := *a.Sites[0].Tests, (Tests{Tried: 3, Failed: 2, LikelyFixed: 2, First: 1, Last: 1}); !reflect.DeepEqual(got, want) {
 		t.Errorf("tests = %+v, want %+v", got, want)
 	}
 }

@@ -60,7 +60,8 @@ func (h *Handler) cover(ctx context.Context, q CoverQuestion) (CoverAnswer, erro
 	hear := q.toHear(p)
 	area := newRaster(around(q.corners(), 1))
 	near := area.within(q.Repeaters, p.MaxRangeKm)
-	grid, err := h.load(around(append(area.corners(), near...), 1))
+	loaded := around(append(area.corners(), near...), 1)
+	grid, err := h.load(loaded)
 	if err != nil {
 		return CoverAnswer{}, err
 	}
@@ -86,7 +87,7 @@ func (h *Handler) cover(ctx context.Context, q CoverQuestion) (CoverAnswer, erro
 		return CoverAnswer{}, err
 	}
 
-	tests := h.tests(area, q.Area)
+	tests := h.tests(area, q.Area, loaded)
 	out := CoverAnswer{Map: area.toMap(now), Sites: []Site{}, Area: *progress, Tests: tests.source()}
 	mesh := append([]Place(nil), q.Repeaters...)
 	for reached := out.Area.Before; len(out.Sites) < q.Count && !q.enough(reached, out.Area.Total); {

@@ -116,7 +116,8 @@ func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) 
 	area := newRaster(q.bounds())
 	near := area.within(q.Repeaters, p.MaxRangeKm)
 
-	grid, err := h.load(around(append(area.corners(), near...), 1))
+	loaded := around(append(area.corners(), near...), 1)
+	grid, err := h.load(loaded)
 	if err != nil {
 		return SiteAnswer{}, err
 	}
@@ -135,7 +136,7 @@ func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) 
 			return SiteAnswer{}, err
 		}
 	}
-	tests := h.tests(area, q.Area)
+	tests := h.tests(area, q.Area, loaded)
 	out.Tests = tests.source()
 	sofar := now
 	for _, s := range q.Sites {

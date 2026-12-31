@@ -73,9 +73,15 @@ and `as_of` (Unix seconds). Without results both are left out.
 | `tried` | Squares this site would reach where someone has tested a radio. |
 | `failed` | Those where nothing came back. |
 | `likely_fixed` | How many of the failed ones this site would probably fix, going by how often the estimate has come true elsewhere. |
+| `maybe_already_fixed` | Failed tests older than a repeater that should now reach them. They aren't in `likely_fixed`. |
+| `newer_repeaters` | Up to 5 of those repeaters: `name`, `first_heard` and how many `tests`. |
+| `first_test`, `last_test` | When the oldest and newest of these tests were made. |
 
 Only tests on the map count, or inside the outline when there is one. They
-belong to MeshMapper's users, so say where they came from.
+belong to MeshMapper's users, so say where they came from. They are only an
+indicator: nobody knows what radio or setup was behind each one. A repeater
+first heard in the first week of the instance's records is never called newer,
+since it may be older than they are.
 
 ## `POST /plan-api/find`
 
