@@ -10,8 +10,15 @@
       group = L.layerGroup();
 
     root.HopReachMapControls = {
-      collapsibleHtml: (title, body) => `<details><summary>${title}</summary>${body}</details>`,
-      wireCollapsible: () => {}, // <details> opens and closes itself
+      // As last left; the simulator's own start open.
+      collapsibleHtml(title, body, key) {
+        const was = H.keep.get(`fold.${key}`) || (key.startsWith("sim-") ? "open" : "shut");
+        return `<details data-fold="${key}"${was === "open" ? " open" : ""}><summary>${title}</summary>${body}</details>`;
+      },
+      wireCollapsible(div) {
+        const fold = div.querySelector("[data-fold]");
+        fold?.addEventListener("toggle", () => H.keep.set(`fold.${fold.dataset.fold}`, fold.open ? "open" : "shut"));
+      },
     };
     root.MCCoverageMap = {
       map,
