@@ -19,7 +19,8 @@
     }`;
   const FLOATS = 11,
     HEAD = 7,
-    STICK = 5; // HEAD, STICK: how near the pointer has to be, in pixels
+    STICK = 5, // HEAD, STICK: how near the pointer has to be, in pixels
+    A_FRAME = 12; // pins whose ground is looked up again in one frame
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const radius = (zoom) =>
     zoom < 9 ? 3.4 + ((clamp(zoom, 6, 9) - 6) / 3) * 2.6 : 6 + ((clamp(zoom, 9, 13) - 9) / 4) * 3;
@@ -52,7 +53,8 @@
       m = null,
       pins = [],
       ground = new Map(),
-      looked = 0,
+      next = 0,
+      hills = 0,
       hot = null;
     const lift = () => (tilted() ? height(map.getZoom()) / (512 * 2 ** map.getZoom()) : 0);
     const level = (p) => (tilted() && map.queryTerrainElevation([p.lon, p.lat])) || 0;
@@ -69,22 +71,34 @@
     }
     function levels(list) {
       let moved = false;
-      const next = new Map();
+      const now = new Map();
       for (const p of list) {
         const id = p.id,
           v = level(p);
         if (Math.abs(v - (ground.get(id) ?? -1e9)) > 0.5) moved = true;
-        next.set(id, v);
+        now.set(id, v);
       }
-      ground = next;
-      looked = performance.now();
+      ground = now;
       return moved;
+    }
+    // The ground gets finer as tiles arrive. Looking it all up at once makes the
+    // map stutter, so this goes round the pins a few at a time.
+    function keepUp(list) {
+      const tall = map.getTerrain()?.exaggeration || 0;
+      if (tall !== hills || list.some((p) => !ground.has(p.id))) {
+        hills = tall;
+        levels(list);
+      } else if (tall && pins.length)
+        for (let i = 0; i < Math.min(A_FRAME, pins.length); i++) {
+          const { p } = pins[next++ % pins.length];
+          ground.set(p.id, level(p));
+        }
     }
     function lay() {
       const list = things(),
         { clientWidth: w, clientHeight: h } = map.getCanvas(),
         base = radius(map.getZoom());
-      if (performance.now() - looked > 250 || list.some((p) => !ground.has(p.id))) levels(list);
+      keepUp(list);
       const mid = map.getCenter(),
         near = stand({ lat: mid.lat, lon: mid.lng }, level({ lat: mid.lat, lon: mid.lng }), w, h)?.head[3] || 1;
       pins = list
