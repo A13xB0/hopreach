@@ -152,18 +152,26 @@
         root.HopBeam.fromSlice(slice, { clear: colours.beam, blocked: colours.blocked, edge: colours.edging }),
       );
 
-    // Frames where most of the places are, so a few far-off ones don't shrink
-    // everything else.
-    H.showMost = (list) => {
+    // Frames all the places. A tilted map cuts its corners off, so it then
+    // backs away until they fit.
+    H.showAll = (list) => {
       if (!list.length) return;
-      const mid = (k) => {
-        const v = list.map((r) => r[k]).sort((a, b) => a - b);
-        return [v[Math.floor(v.length * 0.1)], v[Math.ceil((v.length - 1) * 0.9)]];
+      // Leaves out the odd repeater with a wrong position.
+      const ends = (k) => {
+        const v = list.map((r) => r[k]).sort((a, b) => a - b),
+          odd = Math.floor(v.length * 0.005);
+        return [v[odd], v[v.length - 1 - odd]];
       };
-      const [s, n] = mid("lat"),
-        [w, e] = mid("lon"),
-        to = { padding: 20, maxZoom: 9, pitch: map.getPitch(), bearing: 0, duration: 0 };
-      map.fitBounds([[w, s], [e, n]], to); // prettier-ignore
+      const [s, n] = ends("lat"),
+        [w, e] = ends("lon");
+      map.fitBounds([[w, s], [e, n]], { padding: 20, maxZoom: 9, pitch: map.getPitch(), bearing: 0, duration: 0 }); // prettier-ignore
+      const box = map.getCanvas().getBoundingClientRect(),
+        fits = ([x, y]) => {
+          const p = map.project([x, y]);
+          return p.x >= 10 && p.y >= 10 && p.x <= box.width - 10 && p.y <= box.height - 10;
+        };
+      const corners = [[w, s], [w, n], [e, s], [e, n]]; // prettier-ignore
+      for (let i = 0; i < 15 && !corners.every(fits); i++) map.jumpTo({ zoom: map.getZoom() - 0.1 });
     };
 
     // The nearest town or village the map has loaded, or "" if there's none.
