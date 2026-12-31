@@ -26,12 +26,12 @@
       wireCollapsible: () => {},
     };
     const scopes = (p) => [...new Set([...(p.observed_scopes || p.inferred_scopes || []), ...(p.default_scope ? [p.default_scope] : [])])];
-    const popupHtml = (p) => `<h3>${esc(p.name || "Repeater")}</h3><p>Heard ${ago(p.last_heard).toLowerCase()}. ${p.elevation_m == null ? "" : `${Math.round(p.elevation_m)} m above the sea. `}Passed on ${p.relay_count_24h ?? 0} messages today.</p>${scopes(p).length ? `<p>${scopes(p).map(esc).join(", ")}</p>` : ""}`;
+    const popupHtml = (p) => `<h3>${esc(p.name || "Repeater")}</h3><p>Heard ${ago(p.last_heard).toLowerCase()}. ${p.elevation_m == null ? "" : `${Math.round(p.elevation_m)} m above the sea. `}Passed on ${p.relay_count_24h ?? 0} messages today.</p>${scopes(p).length ? `<p>${scopes(p).map(esc).join(", ")}</p>` : ""}${asIs && p.public_key ? `<button type="button" class="popup-focus" data-pubkey="${esc(p.public_key)}" data-name="${esc(p.name || "")}">Show only this repeater's coverage</button>` : ""}`;
     root.MCCoverageMap = {
       map, popupHtml, layersControl: { addOverlay() {}, removeLayer() {} },
       getPositionMode: tier, usesCalibratedPositions: (t) => t.startsWith("calibrated"),
       currentCoverageMeta: () => data.meta?.coverage[tier()] || null,
-      setClusteringDisabled() {}, applySimulateDeclutter() {},
+      setClusteringDisabled() {}, applySimulateDeclutter: (on) => map.fire("simulatedeclutter", { on }),
       setCoverageVisible: setReach, isCoverageVisible: reachShown,
       repeaterLatLng: (key) => markers.get(key)?.getLatLng() || null,
     };
@@ -43,11 +43,11 @@
     function repeaters(geojson) {
       markers.clear(); group.clearLayers();
       for (const f of geojson.features) {
-        const p = f.properties, m = new L.Layer(), at = p.calibrated_lat != null ? L.latLng(p.calibrated_lat, p.calibrated_lon) : L.latLng(f.geometry.coordinates[1], f.geometry.coordinates[0]);
+        const p = f.properties, m = new L.Layer(), at = p.calibrated_lat != null && tier().startsWith("calibrated") ? L.latLng(p.calibrated_lat, p.calibrated_lon) : L.latLng(f.geometry.coordinates[1], f.geometry.coordinates[0]);
         m.feature = f; m.getLatLng = () => at; m.bindPopup(popupHtml(p));
         markers.set((p.public_key || "").toLowerCase(), m); group.addLayer(m);
       }
-      group.addTo(map); root.onRepeatersLoaded(geojson, group);
+      group.addTo(map); root.onRepeatersLoaded(geojson, group); map.fire("repeatersrendered");
     }
 
     const open = { plan: false, simulate: false }, button = { plan: "plan-toggle", simulate: "sim-toggle" }, panel = { plan: "plan-panel", simulate: "sim-panel" };

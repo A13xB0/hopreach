@@ -195,7 +195,7 @@
     S.showAllRealNeighborsEnabled = enabled;
     if (enabled) {
       allRealNeighborsLayer.addTo(map);
-      renderAllRealNeighbors();
+      return renderAllRealNeighbors();
     } else {
       S.renderAllRealNeighborsGeneration++; // discard any fetch still in flight
       map.removeLayer(allRealNeighborsLayer);

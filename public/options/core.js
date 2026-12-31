@@ -33,7 +33,7 @@
 
   async function boot(o = {}) {
     const cfg = root.HOPREACH_CONFIG, H = { cfg, $, esc, plural, day, ago, M, R, C, mast: cfg.propagation.antennaHeightM, theme: o.theme || "light", exag: o.exag || 1.8, tilt: o.tilt !== false, calm: matchMedia("(prefers-reduced-motion: reduce)").matches, small: matchMedia("(max-width: 800px)").matches };
-    if (!document.querySelector(".strip")) strip();
+    if (o.strip !== false && !document.querySelector(".strip")) strip();
     const colours = () => ({ ...root.HopMapStyle.colours(H.theme), ...o.colours }), sets = new Map(), dressers = [];
     H.colours = colours;
     let field = null; const ramp = () => ({ ...colours(), full: cfg.propagation.marginGreenDb });
@@ -54,6 +54,12 @@
     H.useField = (scope, tier) => {
       const c = scope ? d.meta.scope_coverage[scope] : d.meta.coverage[tier || TIERS.find((t) => d.meta.coverage[t])];
       field = H.field = root.HopField.serverField(c.tiles, cfg.propagation.marginGreenDb, Date.parse(c.generated_at)); H.fieldNote = c; H.refresh("reach");
+    };
+    // Several scopes at once; none is the whole map.
+    H.useScopes = (names, tier) => {
+      if (!names.length) return H.useField("", tier);
+      const have = names.filter((n) => d.meta.scope_coverage?.[n]);
+      field = H.field = root.HopScopes.together(have.map((n) => { const c = d.meta.scope_coverage[n]; return root.HopField.serverField(c.tiles, cfg.propagation.marginGreenDb, Date.parse(c.generated_at)); })); H.refresh("reach");
     };
     H.refresh = (id) => map.getSource(id)?.setTiles([`${id}://{z}/{x}/{y}?${Date.now()}`]);
     H.est = async (p) => (await field.load({ s: p.lat - 0.001, n: p.lat + 0.001, w: p.lon - 0.001, e: p.lon + 0.001 }))(p.lat, p.lon);
