@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const H = createRequire(import.meta.url)("../../public/options/hills.js");
+const H = createRequire(import.meta.url)("../../public/map/hills.js");
 
 test("flat ground keeps its colour", () => assert.ok(Math.abs(H.light(0, 0) - 1) < 1e-9));
 

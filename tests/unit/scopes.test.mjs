@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const S = createRequire(import.meta.url)("../../public/options/scopes.js");
+const S = createRequire(import.meta.url)("../../public/map/scopes.js");
 const reps = [{ scopes: ["#sco", "#fif"] }, { scopes: ["#sco"] }, { scopes: [] }];
 const field = (v) => ({ load: async () => () => v });
 

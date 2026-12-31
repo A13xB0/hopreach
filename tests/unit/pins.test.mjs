@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const P = createRequire(import.meta.url)("../../public/options/pins.js");
+const P = createRequire(import.meta.url)("../../public/map/pins.js");
 const pin = (id, fx, fy, tall = 30) => ({ id, fx, fy, x: fx, y: fy - tall, r: 6 }), ids = (l) => l.map((p) => p.id);
 
 test("pointing at the head finds the pin", () => assert.deepStrictEqual(ids(P.under([pin("a", 100, 100), pin("b", 160, 100)], 101, 70)), ["a"]));

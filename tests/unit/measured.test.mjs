@@ -13,21 +13,13 @@ test("a square takes its best result", () => {
   assert.equal(M.resultOf(cell({ mask: 32 })), "failed");
 });
 
-test("only repeated failures count against the estimate", () => {
-  assert.equal(M.comparisonOf(cell({ predicted: 15, count: 1 })), "agrees");
-  assert.equal(M.comparisonOf(cell({ predicted: 15, count: 3 })), "worse");
-  assert.equal(M.comparisonOf(cell({ predicted: 4, count: 9 })), "agrees");
-  assert.equal(M.comparisonOf(cell({ predicted: -1, mask: 1 })), "better");
-  assert.equal(M.comparisonOf(cell({ predicted: -2, mask: 1 })), "agrees"); // no estimate to disagree with
-});
-
 test("groups take the commonest result, west and south of zero too", () => {
   const cells = [cell({ row: 4, col: -1 }), cell({ row: 5, col: -2 }), cell({ row: 4, col: -2, mask: 1 }), cell({ row: 4, col: 0, mask: 1 })];
-  assert.deepEqual(M.group(cells, 2, "results"), [
+  assert.deepEqual(M.group(cells, 2), [
     { row: 4, col: -2, sure: true, kind: "failed" },
     { row: 4, col: 0, sure: false, kind: "worked" },
   ]);
-  assert.equal(M.group(cells, 1, "results").length, 4);
+  assert.equal(M.group(cells, 1).length, 4);
 });
 
 test("group size doubles until squares are wide enough", () => {

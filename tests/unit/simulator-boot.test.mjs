@@ -37,7 +37,7 @@ function autoStub(name = "stub") {
   });
 }
 
-// Scripts the page loads from disk, in index.html order. Remote ones (Leaflet)
+// Scripts the page loads from disk, in index.html order. Remote ones (MapLibre)
 // and the Go runtime are stubbed instead.
 function localScripts() {
   const html = readFileSync("public/index.html", "utf8");
@@ -73,7 +73,8 @@ function bootContext() {
     navigator: autoStub("navigator"),
     location: autoStub("location"),
     performance: { now: () => 0 },
-    L: autoStub("L"),
+    maplibregl: autoStub("maplibregl"),
+    OffscreenCanvas: autoStub("OffscreenCanvas"),
     Go: function Go() { return autoStub("go"); },
     WebAssembly: autoStub("WebAssembly"),
     Worker: function Worker() { return autoStub("worker"); },

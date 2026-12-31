@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const P = createRequire(import.meta.url)("../../public/options/placed.js");
+const P = createRequire(import.meta.url)("../../public/map/placed.js");
 // Four pixels in a row on the equator, each 1 degree wide and high.
 const preview = (...reach) => ({ reach: Uint32Array.from(reach), imageWidth: 4, imageHeight: 1, bounds: { north: 0.5, south: -0.5, west: 0, east: 4 }, siteIds: ["a", "b"] });
 const yes = () => true, no = () => false, one = 110.574 * 111.32, near = (x, y) => assert.ok(Math.abs(x - y) < 1, `${x} is not ${y}`);

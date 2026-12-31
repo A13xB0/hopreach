@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const A = createRequire(import.meta.url)("../../public/options/air.js");
+const A = createRequire(import.meta.url)("../../public/map/air.js");
 
 test("over flat ground the line is straight", () => assert.deepStrictEqual(A.corners(new Array(49).fill(100), 5).map((c) => Math.round(c.m)), [112, 112]));
 
