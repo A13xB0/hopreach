@@ -55,7 +55,8 @@
   }
 
   // Registers name://z/x/y. source() gives the field to draw, colours() the ramp.
-  function serve(name, source, colours) {
+  // light(z, x, y, latAt), if given, says how brightly each pixel's slope is lit.
+  function serve(name, source, colours, light) {
     maplibregl.addProtocol(name, async ({ url }) => {
       const [z, x, y] = url.split("://")[1].split("?")[0].split("/").map(Number), size = 256, n = 2 ** z;
       const latAt = (ty) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n))) * 180) / Math.PI;
@@ -63,6 +64,7 @@
       const canvas = new OffscreenCanvas(size, size);
       if (field) {
         const at = await field.load({ s: latAt(y + 1), n: latAt(y), w: west, e: west + span });
+        const lit = light && (await light(z, x, y, latAt));
         const ctx = canvas.getContext("2d"), img = ctx.createImageData(size, size), { weak, strong, full } = colours();
         for (let py = 0; py < size; py++) {
           const lat = latAt(y + (py + 0.5) / size);
@@ -70,7 +72,8 @@
             const m = at(lat, west + ((px + 0.5) / size) * span);
             if (m === null) continue;
             const t = Math.min(1, m / full), i = (py * size + px) * 4;
-            for (let k = 0; k < 4; k++) img.data[i + k] = weak[k] + (strong[k] - weak[k]) * t;
+            const l = lit ? lit(px, py) : 1;
+            for (let k = 0; k < 4; k++) img.data[i + k] = (weak[k] + (strong[k] - weak[k]) * t) * (k < 3 ? l : 1);
           }
         }
         ctx.putImageData(img, 0, 0);

@@ -1,6 +1,6 @@
 // Today's HopReach on the 3D map: the same controls, planner and simulator.
 (async () => {
-  const H = await Hop.boot({ theme: "dark", pitch: 45, zoom: 7.9, corner: "top-left", strip: false }), { $, esc } = H, d = H.data, Sc = HopScopes;
+  const H = await Hop.boot({ theme: "dark", pitch: 45, zoom: 7.9, corner: "top-left", strip: false, light: HopHills.shade, exag: +(localStorage.getItem("hopreach.hills") || 1.8) }), { $, esc } = H, d = H.data, Sc = HopScopes;
   const DOT = { active: "#4ade80", degraded: "#facc15", silent: "#64748b" }, COL = { worked: "#38bdf8", partly: "#fde047", failed: "#f43f5e" }, NAME = { worked: "Got through", partly: "One way only", failed: "Nothing came back" };
   const title = (s) => s[0].toUpperCase() + s.slice(1), keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(`hopreach.${k}`); localStorage.setItem(`hopreach.${k}`, v); } catch { return null; } };
   const tick = (key, value, on, dot, name, n) => `<label class="${n === 0 ? "none" : ""}"><input type="checkbox" ${key}="${esc(value)}"${on ? " checked" : ""}>${dot}${esc(name)}<span class="n">${n.toLocaleString()}</span></label>`;
@@ -38,15 +38,21 @@
     Terrain: ["https://a.tile.opentopomap.org/{z}/{x}/{y}.png", `${osm}, OpenTopoMap (CC-BY-SA)`, 17],
   };
   const LABELS = ["minor", "primary", "motorway", "river", "peak", "village", "townname", "city"];
+  H.dress(() => HopHills.dress(H.map));
   function base(name) {
     const m = H.map, b = BASE[name], own = name === "Streets" || name === "Terrain";
     if (m.getLayer("photo")) { m.removeLayer("photo"); m.removeSource("photo"); }
     if (b) { m.addSource("photo", { type: "raster", tiles: [b[0]], tileSize: 256, maxzoom: b[2], attribution: b[1] }); m.addLayer({ id: "photo", type: "raster", source: "photo" }, "reach"); }
     for (const l of LABELS) m.setLayoutProperty(l, "visibility", own ? "none" : "visible");
-    m.setPaintProperty("relief", "hillshade-exaggeration", b ? 0.2 : 0.7);
+    m.setLayoutProperty("tint", "visibility", b ? "none" : "visible"); m.setPaintProperty("relief", "hillshade-exaggeration", b ? 0.2 : 0.5);
   }
   $("base").innerHTML = Object.keys(BASE).map((b) => `<option>${b}</option>`).join(""); $("base").value = BASE[keep("basemap")] ? keep("basemap") : "Dark";
   $("base").onchange = () => { keep("basemap", $("base").value); base($("base").value); }; H.dress(() => base($("base").value));
+
+  $("tall").value = H.exag; $("tall").oninput = (e) => { H.exag = +e.target.value; keep("hills", H.exag); if (H.tilt) H.map.setTerrain({ source: "ground", exaggeration: H.exag }); air.redraw(); if (link) draw(); };
+  $("contours").checked = keep("contours") !== "off"; $("contours").onchange = (e) => { keep("contours", e.target.checked ? "on" : "off"); HopHills.contours(H.map, e.target.checked); }; H.dress(() => HopHills.contours(H.map, $("contours").checked));
+  let looked = 0; H.map.on("mousemove", async (e) => { const go = ++looked, s = await HopHills.at(e.lngLat.lat, e.lngLat.lng); if (go === looked) $("spot").textContent = !s ? "" : s.height <= 0 ? "Sea level" : `${Math.round(s.height)} m, ${Math.round(s.slope)}° slope`; });
+  H.map.on("mouseout", () => { looked++; $("spot").textContent = ""; });
 
   // --- MeshMapper ---
   const off = new Set(), set = H.squares("found", { cells: d.cells, colour: (c) => COL[c.result] }); set.set({ on: false });
@@ -55,10 +61,11 @@
   let view = "reach"; const alone = () => H.map.getContainer().classList.contains("focus-active"), reach = () => H.show("reach", !alone() && (view === "reach" || $("under").checked));
   const views = (v) => { view = v; document.querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === v)); $("opt-reach").hidden = v !== "reach"; $("opt-found").hidden = v === "reach"; set.set({ on: v === "found" }); reach(); $("info").hidden = true; };
   document.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => views(b.dataset.v))); $("under").onchange = () => views("found");
-  $("three").onclick = () => { H.setTilt(!H.tilt); $("three").setAttribute("aria-pressed", H.tilt); };
+  $("three").onclick = () => { H.setTilt(!H.tilt); $("three").setAttribute("aria-pressed", H.tilt); lift(); };
 
   // --- planner, simulator, pin and the one-repeater view ---
-  T = await H.tools({ asIs: true, tier: () => tier }); redraw();
+  const air = HopAir.create(H.map, () => (H.tilt ? H.exag : 0), HopBeam, HopHills.over); H.dress(() => H.map.addLayer(air.layer));
+  T = await H.tools({ asIs: true, tier: () => tier }); T.map.ink.airborne = () => H.tilt; T.map.ink.air = (l) => air.set("tools", l); redraw();
   $("map-wrap").append($("map-tools"), $("companion-pin-hint"));
   await new Promise((ok) => document.body.append(Object.assign(document.createElement("script"), { src: "/focus-view.js", onload: ok })));
   new MutationObserver(reach).observe(H.map.getContainer(), { attributes: true, attributeFilter: ["class"] });
@@ -67,18 +74,31 @@
   $("map-options-toggle").onclick = (e) => e.currentTarget.classList.toggle("active", $("app").classList.toggle("options"));
   const open = (id) => !$(id).classList.contains("hidden"), busy = () => open("plan-panel") || open("sim-panel"), pinning = () => $("companion-pin-toggle").classList.contains("active");
   const sky = (on) => { $("sky").hidden = !on; $("app").classList.toggle("sky-on", on); };
-  let was = false; new MutationObserver(() => { const now = busy(); if (now === was) return; was = now; $("app").classList.toggle("busy", now); if (!now) sky(false); $("info").hidden = true; }).observe($("map-wrap"), { subtree: true, attributes: true, attributeFilter: ["class"] });
+  let was = false; new MutationObserver(() => { const now = busy(); if (now === was) return; was = now; $("app").classList.toggle("busy", now); if (!now) { side(null); card.closed(); } card.refresh(); $("info").hidden = true; }).observe($("map-wrap"), { subtree: true, attributes: true, attributeFilter: ["class"] });
 
-  // The side view of the last hop, with masts you can drag.
-  let link = null, hs = [1, 1];
-  const paint = () => { const s = link.at(...hs); sky(true); HopBench.draw($("sky"), s, { mhz: H.cfg.propagation.frequencyMhz, heights: hs, names: ["First", "Second"], onHeight: (i, v) => { hs[i] = v; paint(); } }); H.path(s, s.margin); };
-  async function hop() {
-    const c = T.chain(); if (PlanState.mode !== "los" || c.length < 2) { sky(false); H.beam.set([]); return; }
-    const [a, b] = c.slice(-2); hs = [a, b].map((p) => Math.round(p.antennaHeightM ?? H.mast)); link = await HopBench.hold(H.cfg, a, b); paint();
+  // The hills between two places, with masts you can drag. onHeight(i, metres)
+  // is asked first, and answers true if it takes the change.
+  let link = null, asked2 = 0;
+  async function side(job) {
+    const go = ++asked2; if (!job) { link = null; sky(false); H.beam.set([]); return; }
+    const held = await HopBench.hold(H.cfg, job.from, job.to); if (go !== asked2) return; link = { ...job, held }; draw();
   }
-  document.addEventListener("click", (e) => { if (e.target.closest(".plan-mode-btn,#plan-los-clear,#plan-panel-close")) setTimeout(hop); });
+  function draw() {
+    const { held, heights, from, to } = link, s = held.at(...heights); sky(true);
+    HopBench.draw($("sky"), s, { mhz: H.cfg.propagation.frequencyMhz, heights, names: [from.name || "First", to.name || "Second"], onHeight: (i, v) => { if (link.onHeight && !link.onHeight(i, v)) return; link.heights[i] = v; draw(); } }); H.path(s, s.margin);
+  }
+  function hop() {
+    const c = T.chain(); if (PlanState.mode !== "los" || c.length < 2) return side(null);
+    const [a, b] = c.slice(-2); return side({ from: a, to: b, heights: [a, b].map((p) => Math.round(p.antennaHeightM ?? H.mast)) });
+  }
+  const saved = Object.assign(document.createElement("details"), { id: "plan-saved", innerHTML: "<summary>Saved plans and sharing</summary>" }), first = $("plan-select").parentElement;
+  first.before(saved); saved.append(first, $("plan-name-row"), $("plan-share"), $("plan-share-result"), document.querySelector(".plan-secondary-row"));
+  const card = HopPlacedCard.attach(H, T, { side, air });
+  const lift = () => { T.map.ink.touch(); card.tilted(); if (link) draw(); };
+  $("scopes").addEventListener("change", () => card.refresh()); $("clear").addEventListener("click", () => card.refresh());
+  document.addEventListener("click", (e) => { if (e.target.closest(".plan-mode-btn,#plan-los-clear,#plan-panel-close")) { card.closed(); setTimeout(hop); } });
   H.map.on("click", async (e) => {
-    if (busy() || pinning()) { T.click(e); return void hop(); }
+    if (busy() || pinning()) { T.click(e); if (PlanState.mode === "los") hop(); return; }
     const r = H.repeaterAt(e); if (r) return T.marker(r.key).fire("click", {});
     const c = view === "found" && H.cellAt({ lat: e.lngLat.lat, lon: e.lngLat.lng }, 1); $("info").hidden = !c; if (!c) return;
     $("info").innerHTML = `<h3>${NAME[c.result]}</h3><p>${c.count} ${c.count === 1 ? "try" : "tries"}, last on ${H.day(c.seen * 1000)}. Our map says: ${H.M.estimateText(c.predicted).toLowerCase()}.</p><p>${c.by.length ? "Heard by " + c.by.map((i) => esc(d.heard.repeaters[i][1])).join(", ") + "." : "No repeater matched."}</p><button>Close</button>`;

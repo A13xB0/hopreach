@@ -19,6 +19,8 @@
   // --- neighbours: shared display for both real (observed) and planned
   // (predicted) repeaters -------------------------------------------------
 
+  const TOOLTIP_ROWS = 8;
+
   function neighborQualityClass(n, isReal) {
     if (isReal) return n.bidir ? "nb-strong" : "nb-weak";
     if (n.marginDb >= cfg.propagation.marginGreenDb) return "nb-strong";
@@ -61,19 +63,21 @@
     const src = Array.isArray(sourceLatLng) ? L.latLng(sourceLatLng[0], sourceLatLng[1]) : sourceLatLng;
     drawNeighborLines(targetLayer, src, neighbors, isReal);
 
+    // Only the first few: this box can't be scrolled, and a click opens the rest.
     const rows = neighbors
+      .slice(0, TOOLTIP_ROWS)
       .map((n) => {
         const cls = neighborQualityClass(n, isReal);
         const detail = isReal
           ? n.bidir
-            ? "bidirectional"
-            : "one-way heard"
+            ? "both ways"
+            : "one way"
           : `+${n.marginDb.toFixed(1)}dB`;
         // distanceKm is null when CoreScope has never gotten a GPS fix for
         // this neighbour (position, and therefore distance, unknown) —
         // real, not a data error, so degrade gracefully rather than crash.
-        const distance = n.distanceKm == null ? "distance unknown" : `${n.distanceKm.toFixed(1)}km`;
-        return `<li><span class="nb-dot ${cls}"></span>${escapeHtml(n.label || n.id.slice(0, 8))} — ${distance}, ${detail}</li>`;
+        const distance = n.distanceKm == null ? "distance unknown" : `${n.distanceKm.toFixed(1)} km`;
+        return `<li><span class="nb-dot ${cls}"></span><span class="nb-name">${escapeHtml(n.label || n.id.slice(0, 8))}</span><span class="nb-info">${distance}, ${detail}</span></li>`;
       })
       .join("");
     const subLine = loading
@@ -85,6 +89,7 @@
         <div class="neighbor-tooltip-sub">${subLine}</div>
         ${!loading && neighbors.length === 0 ? '<div class="plan-empty">None within range.</div>' : ""}
         ${neighbors.length ? `<ul>${rows}</ul>` : ""}
+        ${neighbors.length > TOOLTIP_ROWS ? `<div class="neighbor-tooltip-sub">and ${neighbors.length - TOOLTIP_ROWS} more</div>` : ""}
       </div>
     `;
     // interactive:false on both the tooltip and every decoration shape
@@ -113,12 +118,12 @@
     const rows = neighbors
       .map((n) => {
         const cls = neighborQualityClass(n, true);
-        const detail = n.bidir ? "bidirectional" : "one-way heard";
+        const detail = n.bidir ? "both ways" : "one way";
         // Same guard the hover tooltip has always had. Without it an unknown
         // distance threw here — *after* the lines were drawn — so the popup
         // showed "Could not load neighbours" over a map full of them.
-        const distance = n.distanceKm == null ? "distance unknown" : `${n.distanceKm.toFixed(1)}km`;
-        return `<li><span class="nb-dot ${cls}"></span>${escapeHtml(n.label || n.id.slice(0, 8))} — ${distance}, ${detail}</li>`;
+        const distance = n.distanceKm == null ? "distance unknown" : `${n.distanceKm.toFixed(1)} km`;
+        return `<li><span class="nb-dot ${cls}"></span><span class="nb-name">${escapeHtml(n.label || n.id.slice(0, 8))}</span><span class="nb-info">${distance}, ${detail}</span></li>`;
       })
       .join("");
     return `

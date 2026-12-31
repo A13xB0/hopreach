@@ -26,7 +26,7 @@
       wireCollapsible: () => {},
     };
     const scopes = (p) => [...new Set([...(p.observed_scopes || p.inferred_scopes || []), ...(p.default_scope ? [p.default_scope] : [])])];
-    const popupHtml = (p) => `<h3>${esc(p.name || "Repeater")}</h3><p>Heard ${ago(p.last_heard).toLowerCase()}. ${p.elevation_m == null ? "" : `${Math.round(p.elevation_m)} m above the sea. `}Passed on ${p.relay_count_24h ?? 0} messages today.</p>${scopes(p).length ? `<p>${scopes(p).map(esc).join(", ")}</p>` : ""}${asIs && p.public_key ? `<button type="button" class="popup-focus" data-pubkey="${esc(p.public_key)}" data-name="${esc(p.name || "")}">Show only this repeater's coverage</button>` : ""}`;
+    const popupHtml = (p) => `<h3>${esc(p.name || "Repeater")}</h3><p>Heard ${ago(p.last_heard).toLowerCase()}. ${p.elevation_m == null ? "" : `${Math.round(p.elevation_m)} m above the sea. `}Passed on ${p.relay_count_24h ?? 0} messages today.</p>${scopes(p).length ? `<p class="scope-pills">${scopes(p).map((s) => `<span>${esc(s)}</span>`).join("")}</p>` : ""}${asIs && p.public_key ? `<button type="button" class="popup-focus" data-pubkey="${esc(p.public_key)}" data-name="${esc(p.name || "")}">Show only this repeater's coverage</button>` : ""}`;
     root.MCCoverageMap = {
       map, popupHtml, layersControl: { addOverlay() {}, removeLayer() {} },
       getPositionMode: tier, usesCalibratedPositions: (t) => t.startsWith("calibrated"),

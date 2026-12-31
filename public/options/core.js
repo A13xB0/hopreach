@@ -37,7 +37,7 @@
     const colours = () => ({ ...root.HopMapStyle.colours(H.theme), ...o.colours }), sets = new Map(), dressers = [];
     H.colours = colours;
     let field = null; const ramp = () => ({ ...colours(), full: cfg.propagation.marginGreenDb });
-    root.HopField.serve("reach", () => field, ramp); root.HopField.serve("one", () => H.one, ramp);
+    root.HopField.serve("reach", () => field, ramp, o.light); root.HopField.serve("one", () => H.one, ramp);
     document.body.dataset.theme = H.theme;
     const d = (H.data = await data), mid = (k) => { const v = d.cells.map((c) => c[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
     const map = (H.map = new maplibregl.Map({ container: o.container || "map", style: root.HopMapStyle.build(H.theme), center: o.center || (d.cells.length ? [mid("lon"), mid("lat")] : [cfg.mapCenter[1], cfg.mapCenter[0]]), zoom: o.zoom || 7.8, pitch: H.tilt ? (o.pitch ?? 45) : 0, bearing: o.bearing || 0, maxPitch: 75, minZoom: 4, boxZoom: false, interactive: o.interactive !== false, attributionControl: { compact: true }, canvasContextAttributes: { antialias: true }, fadeDuration: 0 }));

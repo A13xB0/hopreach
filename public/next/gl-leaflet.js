@@ -36,7 +36,7 @@
     openPopup() {
       const map = this._map; if (!map) return this;
       map.closePopup();
-      this._popBox = new maplibregl.Popup({ className: "tool-popup", offset: 12, maxWidth: "320px" }).setLngLat(this.getLatLng()).setHTML(typeof this._pop === "function" ? this._pop(this) : this._pop).addTo(map.gl);
+      this._popBox = new maplibregl.Popup({ className: "tool-popup", focusAfterOpen: false, offset: 12, maxWidth: "320px" }).setLngLat(this.getLatLng()).setHTML(typeof this._pop === "function" ? this._pop(this) : this._pop).addTo(map.gl);
       map._popup = this;
       const event = { popup: { _source: this } };
       this._popBox.on("close", () => { if (map._popup === this) map._popup = null; map.fire("popupclose", event); });
@@ -95,8 +95,13 @@
     add(p) { p._id ??= this.next++; this.all.set(p._id, p); this.touch(); }
     drop(p) { this.all.delete(p._id); this.touch(); }
     touch() { if (!this.due) this.due = requestAnimationFrame(() => { this.due = 0; this.draw(); }); }
+    // Plain two-point lines can be drawn in the air instead, by whoever sets
+    // air(lines). Ones you can click or hover stay on the ground.
+    flies(p) { return !!this.air && this.airborne() && p instanceof Polyline && !(p instanceof Polygon) && p.at.length === 2 && !p.options.dashArray && !p._tip && !p.listens("click") && !p.listens("mouseover"); }
     draw() {
-      this.gl.getSource("tools")?.setData({ type: "FeatureCollection", features: [...this.all].map(([id, p]) => {
+      const up = [...this.all.values()].filter((p) => this.flies(p));
+      this.air?.(up.map((p) => ({ a: { lat: p.at[0].lat, lon: p.at[0].lng }, b: { lat: p.at[1].lat, lon: p.at[1].lng }, color: p.options.color, width: p.options.weight })));
+      this.gl.getSource("tools")?.setData({ type: "FeatureCollection", features: [...this.all].filter(([, p]) => !this.flies(p)).map(([id, p]) => {
         const o = p.options;
         return { type: "Feature", geometry: p.shape(), properties: { id, color: o.color, weight: o.weight, opacity: o.opacity, fill: o.fillColor || o.color, fillOpacity: o.fill === false ? 0 : o.fillOpacity, radius: o.radius || 0, dash: !!o.dashArray, live: o.interactive !== false } };
       }) });

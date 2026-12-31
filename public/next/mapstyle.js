@@ -31,7 +31,7 @@
         map: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
         hills: { type: "raster-dem", tiles: [`${location.origin}/dem-tiles/{z}/{x}/{y}.png`], tileSize: 256, maxzoom: 12, encoding: "terrarium", attribution: "Heights: Mapzen, AWS" },
         ground: { type: "raster-dem", tiles: [`${location.origin}/dem-tiles/{z}/{x}/{y}.png`], tileSize: 256, maxzoom: 11, encoding: "terrarium" },
-        reach: { type: "raster", tiles: ["reach://{z}/{x}/{y}"], tileSize: 256, minzoom: 4, maxzoom: 11 },
+        reach: { type: "raster", tiles: ["reach://{z}/{x}/{y}"], tileSize: 256, minzoom: 4, maxzoom: 12 },
         one: { type: "raster", tiles: ["one://{z}/{x}/{y}"], tileSize: 256, minzoom: 4, maxzoom: 11 },
         measured: { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: 'Measurements: <a href="https://meshmapper.net">MeshMapper</a>' },
         picked: { type: "geojson", data: { type: "FeatureCollection", features: [] } },

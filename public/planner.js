@@ -167,6 +167,7 @@
   function renderRepeaterList() {
     const list = document.getElementById("plan-repeater-list");
     list.innerHTML = "";
+    map.fire("planchanged");
     if (S.plan.repeaters.length === 0) {
       list.innerHTML = '<div class="plan-empty">None yet — use "Add repeater" and click the map.</div>';
       return;
@@ -179,6 +180,7 @@
           : `${neighbors.length} predicted neighbour${neighbors.length === 1 ? "" : "s"}`;
       const row = document.createElement("div");
       row.className = "plan-list-item";
+      row.dataset.id = r.id;
       row.innerHTML = `
         <span class="plan-item-label">${escapeHtml(r.label)}</span>
         <span class="plan-item-sub">${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}${r.antennaHeightM != null ? ` · ${r.antennaHeightM}m mast` : ""}</span>
@@ -236,10 +238,12 @@
         scheduleCoveragePreview();
       });
       marker.on("mouseover", () => {
-        const neighbors = S.plannedNeighborsById[r.id] || [];
-        showNeighborHighlight(marker.getLatLng(), r.label, neighbors, false);
+        const neighbors = S.plannedNeighborsById[r.id];
+        showNeighborHighlight(marker.getLatLng(), r.label, neighbors || [], false, !neighbors);
       });
       marker.on("mouseout", clearNeighborHighlight);
+      marker.on("click", () => map.fire("planpicked", { id: r.id }));
+      marker.on("drag", () => map.fire("plandragged", { id: r.id, latlng: marker.getLatLng() }));
       marker.addTo(plannedMarkersLayer);
     }
   }
@@ -467,6 +471,8 @@
       S.previewOverlay = null;
     }
     S.plannedNeighborsById = msg.neighbors || {};
+    clearNeighborHighlight(); // it would still show the old answer
+    map.fire("planpreview", { result: msg });
     renderAllPlannedNeighbors();
     renderRepeaterList();
     if (msg.empty) {
@@ -900,6 +906,17 @@
   window.HopReachPlanner = {
     getActivePlan: () => S.plan,
     getRealRepeaters: () => S.realRepeatersById,
+    // Moves a planned repeater or changes its mast, as dragging it would.
+    updateRepeater(id, change) {
+      const r = S.plan.repeaters.find((x) => x.id === id);
+      if (!r) return;
+      Object.assign(r, change);
+      renderRepeaterList();
+      redrawPlannedMarkers();
+      renderAllPlannedNeighbors();
+      scheduleCoveragePreview();
+    },
+    getPreviewOverlay: () => S.previewOverlay,
     setShowAllRealNeighbors,
     getShowAllRealNeighbors: () => S.showAllRealNeighborsEnabled,
     // Lets simulator.js keep the two full-height right-side panels mutually
