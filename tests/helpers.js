@@ -11,9 +11,7 @@
 // for (add-repeater/LOS/companion-pin/"load planned repeaters" are all
 // client-only). Only basic.spec.js's dedicated "repeater stats populate"
 // test should wait on real data, with its own generous timeout.
-// `flat` leaves 3D off, which is much quicker to draw without a graphics card.
-async function gotoReady(page, path = "/", { flat = false } = {}) {
-  if (flat) await page.addInitScript(() => localStorage.setItem("hopreach.tilt", "off"));
+async function gotoReady(page, path = "/") {
   await page.goto(path);
   await page.waitForFunction(() => window.HopPage && window.HopPage.ready, null, { timeout: 60_000 });
   await page.evaluate(() => window.__hopreachWasmReadyPromise);

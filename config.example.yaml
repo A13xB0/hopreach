@@ -38,6 +38,9 @@ map:
   center_lat: 56.8
   center_lon: -4.2
   zoom: 6
+  # What the map opens on, as [south, west, north, east]. Empty: every repeater.
+  # The British Isles would be [49.8, -10.8, 60.9, 1.9].
+  area: []
 
 region:
   # Cosmetic label shown in meta.json's "boundary" field. Empty (default)

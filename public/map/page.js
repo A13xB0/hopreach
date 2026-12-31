@@ -59,6 +59,8 @@
   $("three").setAttribute("aria-pressed", H.tilt);
   $("three").onclick = () => {
     H.setTilt(!H.tilt);
+  };
+  H.onTilt = () => {
     $("three").setAttribute("aria-pressed", H.tilt);
     T.map.ink.touch();
     card.tilted();
