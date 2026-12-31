@@ -607,3 +607,13 @@ docker/
   gpuworker.Dockerfile, docker-compose.gpuworker.yml   separate build/deploy for the remote GPU worker (a different machine than the main stack)
 config.example.yaml   fully-documented config reference — copy to config.yaml
 ```
+
+## Measured coverage (MeshMapper)
+
+With `meshmapper.api_key` set, `hopreach-shareapi` keeps `data/measured.json`: MeshMapper's ~300 m squares for the key's
+region, each with what our own estimate says at its middle. The map offers it as "Measured on the ground".
+
+- It fetches on a timer, hourly by default. No visitor can cause a call. The count is saved before each call and survives
+  restarts, and fetching stops for the day at `max_per_day`. If a call fails, the last copy stays.
+- The estimate comes from the drawn rasters, so it is redone whenever a new map is drawn, without a call.
+- It doesn't feed the coverage calculation. Squares don't say which repeater was heard, so they can't prove a link.

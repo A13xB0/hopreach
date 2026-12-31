@@ -452,7 +452,8 @@ header .subtitle {
   accent-color: var(--accent);
 }
 
-.position-mode-control {
+.position-mode-control,
+.measured-control {
   background: var(--card-bg);
   color: var(--text);
   border: 1px solid var(--border);
@@ -465,7 +466,8 @@ header .subtitle {
   flex-direction: column;
   gap: 0.25rem;
 }
-.position-mode-control select {
+.position-mode-control select,
+.measured-control select {
   background: var(--card-bg);
   color: var(--text);
   border: 1px solid var(--border);
@@ -473,6 +475,13 @@ header .subtitle {
   padding: 0.2rem 0.3rem;
   font-size: 0.75rem;
 }
+
+.measured-control select { width: 100%; }
+.measured-control p { margin: 0.4rem 0 0; color: var(--text-muted); font-size: 0.68rem; line-height: 1.35; }
+.leaflet-right .measured-control { width: 220px; box-sizing: border-box; }
+.measured-on .legend { display: none; }
+.measured-row { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.3rem; }
+.measured-row i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 
 .map-display-control {
   background: var(--card-bg);
@@ -507,6 +516,7 @@ header .subtitle {
 .leaflet-right .map-display-control,
 .leaflet-right .neighbor-window-control,
 .leaflet-right .position-mode-control,
+.leaflet-right .measured-control,
 .leaflet-right .scope-filter-control,
 .leaflet-right .legend {
   min-width: 220px;

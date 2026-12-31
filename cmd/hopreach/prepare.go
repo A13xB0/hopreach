@@ -80,6 +80,8 @@ type jsConfig struct {
 	// overlays) require an API key; without one every tile carries an
 	// "API KEY REQUIRED" watermark. Empty means anonymous tiles.
 	CartoApiKey string `json:"cartoApiKey"`
+	// Measured says there is a data/measured.json to offer as a layer.
+	Measured bool `json:"measured"`
 	// The real CoreScope instance this deployment pulls repeater/reach data
 	// from — exposed so the frontend can link out to it (e.g. "Replay a
 	// real CoreScope packet"'s own description) rather than hardcoding one
@@ -107,6 +109,7 @@ type jsConfig struct {
 func buildJSConfig(yc yconfig.Config, logoURL string) jsConfig {
 	var c jsConfig
 	c.SiteName = yc.Site.Name
+	c.Measured = yc.MeshMapper.APIKey != ""
 	c.SiteSubtitle = yc.Site.Subtitle
 	c.LogoURL = logoURL
 	c.HomeURL = yc.Site.HomeURL

@@ -140,6 +140,7 @@
     ".map-display-control",
     ".neighbor-window-control",
     ".position-mode-control",
+    ".measured-control",
     ".scope-filter-control",
     ".sim-view-control",
     ".legend",

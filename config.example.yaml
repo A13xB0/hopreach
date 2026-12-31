@@ -309,6 +309,17 @@ planning:
   # suggests spots people can get to. Empty: it goes by the hills alone.
   access_file: ""
 
+meshmapper:
+  # Adds a "Measured on the ground" layer: what people driving round with
+  # MeshMapper heard, to set beside the estimate. Needs an integration key for
+  # your region (its admin panel, User Settings > API Access). The
+  # MESHMAPPER_API_KEY environment variable overrides it. Empty leaves it off.
+  api_key: ""
+  # At least 15. Hourly uses 24 of the usual 100 calls a day.
+  refresh_minutes: 60
+  # Stop for the day after this many calls.
+  max_per_day: 60
+
 remote_worker:
   # A real trust boundary, not a formality — the WebSocket endpoint a
   # worker connects to is reachable from the public internet (nginx proxies

@@ -23,6 +23,8 @@ window.HOPREACH_CONFIG = {
   // key. In the container this is filled from config.yaml's
   // map.carto_api_key or the CARTO_API_KEY environment variable.
   cartoApiKey: "",
+  // Set when data/measured.json is being kept (config.yaml's meshmapper).
+  measured: false,
   propagation: {
     frequencyMhz: 868,
     txPowerDbm: 22,
