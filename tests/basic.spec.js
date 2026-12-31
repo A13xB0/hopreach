@@ -205,3 +205,14 @@ test("says so when the map library doesn't download", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#error-banner")).toContainText("didn't download");
 });
+
+test("opens on every repeater, not one place", async ({ page }) => {
+  await gotoReady(page);
+  const seen = await page.evaluate(() => {
+    const { map, shown } = window.HopPage.H,
+      { width, height } = map.getCanvas().getBoundingClientRect(),
+      on = shown.map((r) => map.project([r.lon, r.lat])).filter((p) => p.x > 0 && p.y > 0 && p.x < width && p.y < height);
+    return shown.length ? on.length / shown.length : 1;
+  });
+  expect(seen).toBeGreaterThan(0.98);
+});

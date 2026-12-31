@@ -53,7 +53,7 @@
   filters.onChange(() => card.refresh());
   root.HopProgress.attach(H);
   if ($("version-tag") && H.data.meta.version) $("version-tag").textContent = H.data.meta.version;
-  if (!new URLSearchParams(location.search).has("plan")) H.showMost(H.data.cells.length ? H.data.cells : H.shown);
+  if (!new URLSearchParams(location.search).has("plan")) H.showAll(H.shown);
 
   // --- buttons ---
   $("three").setAttribute("aria-pressed", H.tilt);
