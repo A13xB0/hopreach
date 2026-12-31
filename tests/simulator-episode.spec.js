@@ -17,26 +17,11 @@ useSeededPlan(test);
 
 // Episode reconstruction, server-side region decoding, and map-mode housekeeping.
 
-test("the map key clears the map-tools buttons instead of sitting under them", async ({ page }) => {
-  await page.goto("/");
+test("the map's credits clear the row of tools", async ({ page }) => {
   await page.click("#sim-toggle");
-
-  // The Plan/Simulate/Companion pin/Declutter row is absolutely positioned
-  // in the bottom-left corner above Leaflet's control corners, so anything
-  // Leaflet docks along the bottom edge has to clear it. Both corners are
-  // lifted by the measured height of that row (see --map-tools-clearance).
-  // Measured with a probe in the corner rather than the corner element
-  // itself: an empty corner has no size to measure, and the thing that
-  // actually has to clear the buttons is a control sitting in it.
-  await page.evaluate(() => {
-    const probe = document.createElement("div");
-    probe.id = "clearance-probe";
-    probe.style.cssText = "width:40px;height:40px";
-    document.querySelector("#map-wrap .leaflet-bottom.leaflet-left").appendChild(probe);
-  });
-  const toolsBox = await page.locator("#map-tools").boundingBox();
-  const probeBox = await page.locator("#clearance-probe").boundingBox();
-  expect(probeBox.y + probeBox.height).toBeLessThanOrEqual(toolsBox.y);
+  const tools = await page.locator("#map-tools").boundingBox(), credits = await page.locator(".maplibregl-ctrl-attrib").boundingBox();
+  const apart = credits.x >= tools.x + tools.width || credits.y + credits.height <= tools.y;
+  expect(apart, JSON.stringify({ tools, credits })).toBe(true);
 });
 
 test("reconstructs a real CoreScope window as an editable episode with actual-vs-predicted analysis", async ({ page, request }) => {

@@ -84,6 +84,7 @@
     H.beam = root.HopBeam.create(map, () => (H.tilt ? H.exag : 0));
     map.on("style.load", () => {
       ground();
+      root.HopHills.dress(map);
       map.addLayer(H.beam.layer);
       for (const f of dressers) f();
     });

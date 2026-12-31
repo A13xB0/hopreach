@@ -50,9 +50,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: node --check public/*.js
+      - name: node --check public
         run: |
-          for f in public/*.js; do
+          for f in public/*.js public/map/*.js; do
             echo "checking $f"
             node --check "$f"
           done
