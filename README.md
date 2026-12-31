@@ -149,7 +149,7 @@ anywhere, and it uses the same physics as the real map.
 - **📍 Companion pin** — drop a pin anywhere and see who'd hear a handheld
   at that spot, with its own adjustable height.
 
-![Connect repeaters: a route bridging two real repeaters with 5 new relays, with alternative options listed](docs/screenshot-planningroute-connectrepeaters.png)
+![Connect repeaters: the route found between two real repeaters, with other options listed](docs/screenshot-planningroute-connectrepeaters.png)
 
 Plans live in your browser, export to `.json` or `.kml` for Google Earth,
 and **Share** produces a link anyone can open — carrying the plan's
@@ -160,7 +160,7 @@ for whoever you send it to.
 
 Test and tune MeshCore's flood-relay timing before touching a real device.
 
-![The LoRa flood simulator with 73 real repeaters loaded and 364 terrain-derived links built](docs/screenshot-simulator.png)
+![The LoRa flood simulator with the repeaters of one scope loaded and their links built](docs/screenshot-simulator.png)
 
 Built from a faithful port of MeshCore's own airtime, packet-score,
 retransmit-delay and duty-cycle formulas — verified line-for-line against
