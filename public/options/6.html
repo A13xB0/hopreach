@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link bench</title><script src="/options/load.js"></script>
+<style>
+:root{--ink:#1B2A22;--soft:#5A6B60;--bg:#EEF1E8;--card:#FBFCF7;--line:#CBD3C3;--accent:#2F6B3C;--good:#2F7D32;--land:#57714F;--map-land:#EEF1E6;--map-wood:#D6E0C8;--map-water:#BFD3D8;--map-town:#E2E3D8}
+#app{display:grid;grid-template:minmax(180px,38%) 1fr/1fr 330px;gap:0}
+.top{position:relative;grid-column:1/3;border-bottom:3px solid var(--ink)}
+.ends{position:absolute;left:14px;top:14px;display:grid;gap:8px;width:300px;z-index:4}.ends .find input{padding-left:40px;height:42px}.ends .dot{position:absolute;left:13px;top:13px;width:16px;height:16px;border-radius:50%;background:var(--accent);z-index:1}.ends .b .dot{background:#C2410C}
+#sec{min-width:0;min-height:0;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/40px 40px,var(--card);background-blend-mode:normal;overflow:hidden}#sec .bench .grid{stroke:var(--soft);opacity:.4}
+.side{border-left:3px solid var(--ink);padding:18px;overflow:auto;display:grid;gap:14px;align-content:start}
+.side h2{font-size:30px;line-height:1.05}.side h2.good{color:var(--good)}.side h2.bad{color:var(--bad)}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px 12px}dt{color:var(--soft)}dd{margin:0;font-weight:600;text-align:right}
+table{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed}td{padding:0}td button{width:100%;height:34px;border:0;color:#fff;font-weight:600;border-radius:3px}th{font-weight:400;color:var(--soft);font-size:14px;padding:2px}td [aria-pressed=true]{outline:3px solid var(--ink);outline-offset:-1px}
+@media(max-width:800px){#app{grid-template:34% 270px auto/1fr;overflow:auto}.top{grid-column:1}.side{border-left:0;border-top:3px solid var(--ink)}.ends{width:calc(100% - 76px);left:8px;top:8px}}
+</style></head><body><div id="app"><div class="top"><div class="map" id="map"></div><div class="ends"><form class="find a" id="fa"><i class="dot"></i><input type="search" autocomplete="off" aria-label="First end" placeholder="First end"><ul class="hits" hidden></ul></form><form class="find b" id="fb"><i class="dot"></i><input type="search" autocomplete="off" aria-label="Second end" placeholder="Second end"><ul class="hits" hidden></ul></form></div></div>
+<div id="sec"></div><div class="side" id="side" aria-live="polite"></div></div><script>
+(async()=>{
+const H=await Hop.boot({theme:"light",pitch:58,exag:2}),{$,esc,R}=H,d=H.data; H.show("reach",false);
+const ends=[null,null],pins=[],hs=[3,3],STEPS=[1,2,5,10,20];let link,turn=0,next=0;
+async function set(i,p,move=true){ends[i]={...p,name:p.name||await H.nameOf(p)};$(i?"fb":"fa").firstElementChild.nextElementSibling.value=ends[i].name;pins[i]?.remove();pins[i]=H.pin(p,i?"b":"",q=>set(i,q,false));next=1-i;if(ends[0]&&ends[1])return hold(move)}
+async function hold(move){const no=++turn,l=await HopBench.hold(H.cfg,...ends);if(no!==turn)return;link=l;paint();side();if(move)H.across(...ends,{padding:H.small?50:{top:70,bottom:40,left:330,right:90}})}
+function paint(){const s=link.at(...hs);HopBench.draw($("sec"),s,{mhz:H.cfg.propagation.frequencyMhz,heights:hs,names:ends.map(e=>e.name),onHeight:(i,v)=>{if(hs[i]===v)return;hs[i]=v;paint();clearTimeout(paint.t);paint.t=setTimeout(side,60)}});H.path(s,s.margin);return s}
+const shade=m=>m>=10?"#22602A":m>=5?"#4B8A3C":m>=0?"#8A7A1E":m>=-10?"#B5541C":"#A32626";
+function side(){const s=link.at(...hs),both=link.least(...hs,"both"),a=link.least(...hs,"a"),b=link.least(...hs,"b"),say=h=>s.works?"Works already":h===null?"Not by 40 m":h+" m";
+ $("side").innerHTML=`<h2 class="${s.works?"good":"bad"}">${s.works?{strong:"Strong link",fair:"Good link",weak:"Just works"}[s.kind]:s.kind==="short"?"Just short":"Blocked"}</h2><p>${esc(R.why(s,s.margin))}</p>
+ <dl><dt>Distance</dt><dd>${R.far(s.km)}</dd><dt>Signal to spare</dt><dd>${s.margin.toFixed(0)} dB</dd></dl>
+ <div><b>Lowest mast that works</b><dl style="margin-top:6px"><dt>Raising ${esc(ends[0].name)} only</dt><dd>${say(a)}</dd><dt>Raising ${esc(ends[1].name)} only</dt><dd>${say(b)}</dd><dt>Raising both</dt><dd>${say(both)}</dd></dl></div>
+ <div><b>Every mix of heights</b><table style="margin-top:6px"><tr><th></th>${STEPS.map(h=>`<th>${h} m</th>`).join("")}</tr>${STEPS.map(y=>`<tr><th>${y} m</th>${STEPS.map(x=>{const m=link.margin(x,y);return`<td><button data-a="${x}" data-b="${y}" style="background:${shade(m)}" aria-pressed="${x===hs[0]&&y===hs[1]}" title="${x} m and ${y} m">${m>=0?"+"+Math.floor(m):"−"+Math.ceil(-m)}</button></td>`}).join("")}</tr>`).join("")}</table><p style="color:var(--soft);font-size:14px;margin-top:4px">dB to spare. Across: ${esc(ends[0].name)}. Down: ${esc(ends[1].name)}.</p></div>`;
+ $("side").querySelectorAll("td button").forEach(x=>x.onclick=()=>{hs[0]=+x.dataset.a;hs[1]=+x.dataset.b;paint();side()})}
+H.map.on("click",e=>{const r=H.repeaterAt(e);set(next,r||{lat:e.lngLat.lat,lon:e.lngLat.lng},false)}); H.search($("fa"),p=>set(0,p));H.search($("fb"),p=>set(1,p)); addEventListener("resize",()=>link&&paint());
+// Starts with a real link worth looking at: a busy repeater and one 25 to 45 km off.
+const a=[...d.on].filter(r=>r.squares>30).sort((x,y)=>y.relays-x.relays)[0]||d.on[0],b=d.on.filter(r=>{const k=R.kmBetween(a,r);return k>25&&k<45&&r.squares>30}).sort((x,y)=>y.relays-x.relays)[0]||d.on[1];
+let pair=[a,b];for(const r of d.on.filter(r=>{const k=R.kmBetween(a,r);return k>15&&k<40}).sort((x,y)=>y.relays-x.relays).slice(0,10)){const l=await HopBench.hold(H.cfg,a,r),h=l.least(3,3,"both");if(h>4&&h<25){pair=[a,r];break}}
+await set(0,pair[0]);await set(1,pair[1]);window.optReady=true;window.optTest=()=>{hs[0]=12;paint();side()};
+})()</script></body></html>

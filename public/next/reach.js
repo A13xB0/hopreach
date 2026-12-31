@@ -17,10 +17,12 @@
   ];
   const kindOf = (db) => KINDS.find((k) => db >= k.from);
 
-  const params = new Map(); // the maths module keeps one handle per object
+  const params = new WeakMap(); // the maths module keeps one handle per object
   function withHeight(base, h) {
-    if (!params.has(h)) params.set(h, { ...base, rxHeightM: h });
-    return params.get(h);
+    if (!params.has(base)) params.set(base, new Map());
+    const mine = params.get(base);
+    if (!mine.has(h)) mine.set(h, { ...base, rxHeightM: h });
+    return mine.get(h);
   }
   const kmBetween = (a, b) => {
     const r = Math.PI / 180, x = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
@@ -116,5 +118,5 @@
     return out;
   }
 
-  return { whoHears, link, profile, why, answer, measuredNear, kindOf, kmBetween, far };
+  return { whoHears, withHeight, link, profile, why, answer, measuredNear, kindOf, kmBetween, far };
 });

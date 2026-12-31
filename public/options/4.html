@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Time columns</title><script src="/options/load.js"></script>
+<style>
+:root{--ink:#F4F0FA;--soft:#B7AEC9;--bg:#120E1C;--card:#1E1830;--line:#3B3254;--accent:#FF9F5A;--map-land:#1A1528;--map-wood:#1B1A2A;--map-town:#241D36;--map-water:#0C0915;--map-road:#3D3358;--map-dot:#FFE9D6;--map-ring:#120E1C;--map-shade:#050309;--map-shine:#6B5C93;--map-sky:#120E1C;--map-haze:#2A2040;--map-edging:0.07 0.05 0.11 0}
+.say{position:absolute;left:24px;top:22px;z-index:3;pointer-events:none;text-shadow:0 1px 14px #120E1C}.say h2{font-size:clamp(28px,4.4vw,54px);line-height:1;letter-spacing:-.025em}.say p{font-size:18px;margin-top:8px;max-width:34ch}
+.key{position:absolute;right:14px;bottom:190px;z-index:3;display:grid;gap:4px;background:rgb(18 14 28/.85);padding:10px 14px;border-radius:6px;font-size:15px}.key i{display:inline-block;width:12px;height:12px;margin-right:8px}
+.time{position:absolute;left:0;right:0;bottom:0;height:170px;z-index:4;background:linear-gradient(transparent,rgb(18 14 28/.96) 30%);display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:end;padding:0 24px 18px}
+#play{width:62px;height:62px;border-radius:50%;border:0;background:var(--accent);color:#1A1020;margin-bottom:18px}#play svg{display:block;margin:auto}
+#hist{height:140px;touch-action:none;cursor:ew-resize}#hist text{fill:var(--soft);font:14px var(--sans)}
+.card{position:absolute;right:14px;top:14px;width:300px;z-index:5;background:var(--card);padding:16px;border-radius:8px;display:grid;gap:8px}.card h2{font-size:21px}.card li{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+@media(max-width:800px){.key{right:auto;left:14px;bottom:172px;padding:6px 10px}.time{padding:0 12px 12px;gap:10px;height:150px}#hist{height:120px}#play{width:50px;height:50px}.card{left:8px;right:8px;width:auto}.say{left:14px;top:12px}.say p{font-size:16px}}
+</style></head><body><div id="app"><div class="map" id="map"></div><div class="say"><h2 id="when"></h2><p id="what"></p></div>
+<div class="key"><span><i style="background:#5AD1C0"></i>Got through</span><span><i style="background:#F6C453"></i>One way only</span><span><i style="background:#F2546B"></i>Nothing back</span><span>Taller means more tries</span></div>
+<div class="card" id="card" hidden></div>
+<div class="time"><button id="play" aria-label="Play"></button><div id="hist" role="slider" tabindex="0" aria-label="Day"></div></div></div><script>
+(async()=>{
+const H=await Hop.boot({theme:"dark",pitch:62,zoom:8.6,bearing:-18,exag:2.2,corner:"bottom-left",buttons:false}),{$,esc,R}=H,d=H.data,DAY=86400;
+H.show("reach",false); const COL={worked:"#5AD1C0",partly:"#F6C453",failed:"#F2546B"},ORDER=["worked","partly","failed"];
+const first=Math.floor(Math.min(...d.cells.map(c=>c.seen))/DAY),last=Math.floor(d.until/DAY),days=Array.from({length:last-first+1},()=>({worked:0,partly:0,failed:0})); d.cells.forEach(c=>{c.day=Math.floor(c.seen/DAY)-first;days[c.day][c.result]++});
+const end=days.findLastIndex(x=>x.worked+x.partly+x.failed);let now=end,timer=null;
+// Columns are made of 1, 2 or 4 squares a side, so they stay thick enough to see.
+function build(){const z=H.map.getZoom(),size=z<8.4?4:z<10?2:1,m=new Map();for(const c of d.cells){const r=Math.floor(c.row/size),k=Math.floor(c.col/size),key=r*1e6+k;let g=m.get(key);if(!g)m.set(key,(g={r,k,cs:[]}));g.cs.push(c)}
+ const w=d.grid.lon*size,h=d.grid.lat*size,pad=.12;return{type:"FeatureCollection",features:[...m.values()].map(g=>{const n={};let tries=0,day=1e9;for(const c of g.cs){n[c.result]=(n[c.result]||0)+1;tries+=c.count;day=Math.min(day,c.day)}const x=(g.k+pad)*w,y=(g.r+pad)*h,X=(g.k+1-pad)*w,Y=(g.r+1-pad)*h,k=ORDER.filter(o=>n[o]).sort((a,b)=>n[b]-n[a])[0];return{type:"Feature",properties:{c:COL[k],day,h:Math.min(6500,(380*Math.log2(1+tries))*(size**.6))},geometry:{type:"Polygon",coordinates:[[[x,y],[X,y],[X,Y],[x,Y],[x,y]]]}}})}}
+let level=0;const lv=()=>{const z=H.map.getZoom();return z<8.4?4:z<10?2:1};
+H.dress(()=>{H.map.addSource("cols",{type:"geojson",data:build(),attribution:'Measurements: <a href="https://meshmapper.net">MeshMapper</a>'});H.map.addLayer({id:"cols",type:"fill-extrusion",source:"cols",paint:{"fill-extrusion-color":["get","c"],"fill-extrusion-height":["get","h"],"fill-extrusion-opacity":.9}},"peak");level=lv();cut()});
+H.map.on("zoomend",()=>{if(lv()!==level){level=lv();H.map.getSource("cols")?.setData(build())}});
+function cut(){if(H.map.getLayer("cols"))H.map.setFilter("cols",["<=",["get","day"],now])}
+function draw(){const box=$("hist"),w=box.clientWidth,h=box.clientHeight,b=26,max=Math.max(...days.map(x=>x.worked+x.partly+x.failed)),bw=w/days.length;
+ box.innerHTML=`<svg width="${w}" height="${h}">${days.map((x,i)=>{let y=h-b;const a=i<=now?1:.28;return ORDER.map(k=>{const t=(h-b-8)*x[k]/max;if(!t)return"";y-=t;return`<rect x="${(i*bw+1).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1,bw-2).toFixed(1)}" height="${Math.max(.5,t-(t>4?1:0)).toFixed(1)}" fill="${COL[k]}" opacity="${a}"/>`}).join("")}).join("")}<line x1="${(now+1)*bw-1}" x2="${(now+1)*bw-1}" y1="0" y2="${h-b}" stroke="#fff" stroke-width="2"/>${[0,.25,.5,.75,1].map(t=>{const i=Math.round(t*(days.length-1));return`<text x="${Math.min(w-4,Math.max(4,i*bw))}" y="${h-6}" text-anchor="${t===0?"start":t===1?"end":"middle"}">${H.day((first+i)*DAY*1000)}</text>`}).join("")}</svg>`;
+ box.setAttribute("aria-valuetext",H.day((first+now)*DAY*1000));
+ const so=days.slice(0,now+1).reduce((s,x)=>({n:s.n+x.worked+x.partly+x.failed,w:s.w+x.worked}),{n:0,w:0}),x=days[now],t=x.worked+x.partly+x.failed;
+ $("when").textContent=H.day((first+now)*DAY*1000); $("what").textContent=`${so.n.toLocaleString()} squares last tried by then, ${so.n?Math.round(100*so.w/so.n):0}% got through. ${t.toLocaleString()} on this day.`; cut()}
+const go=v=>{now=Math.max(0,Math.min(days.length-1,v));draw()},icon=()=>{$("play").innerHTML=timer?'<svg width="22" height="22"><path d="M4 2h5v18H4zM13 2h5v18h-5z" fill="currentColor"/></svg>':'<svg width="24" height="24"><path d="M6 3l15 9-15 9z" fill="currentColor"/></svg>';$("play").setAttribute("aria-label",timer?"Pause":"Play")};
+const stop=()=>{clearInterval(timer);timer=null;icon()};
+$("play").onclick=()=>{if(timer)return stop();if(now>=end)now=0;timer=setInterval(()=>{if(now>=end)return stop();go(now+1)},170);icon()};
+const drag=e=>{const b=$("hist").getBoundingClientRect();stop();go(Math.floor((e.clientX-b.left)/b.width*days.length))}; $("hist").onpointerdown=e=>{$("hist").setPointerCapture(e.pointerId);drag(e);$("hist").onpointermove=drag};$("hist").onpointerup=()=>{$("hist").onpointermove=null};$("hist").onkeydown=e=>{const s={ArrowLeft:-1,ArrowRight:1}[e.key];if(s){e.preventDefault();stop();go(now+s)}};
+addEventListener("resize",draw);icon();draw();
+// A click lifts arcs from the square to everyone who heard it.
+const rgb=[1,.62,.35,1];
+function arcs(c,list){const out=[],g=(H.map.queryTerrainElevation([c.lon,c.lat])||0)/H.exag;for(const r of list){const km=R.kmBetween(c,r),N=40,p=t=>({lat:c.lat+(r.lat-c.lat)*t,lon:c.lon+(r.lon-c.lon)*t,m:g+(r.height-g)*t+4*t*(1-t)*(km*45+350)});for(let i=0;i<N;i++)out.push({a:p(i/N),b:p((i+1)/N),rgba:rgb,width:4})}H.beam.set(out)}
+const pick=c=>{const by=c.by.map(i=>d.heard.repeaters[i]).map(([key,name,lat,lon])=>({name,lat,lon,height:d.repeaters.find(r=>r.key===key)?.height||0,km:R.kmBetween(c,{lat,lon})})).sort((a,b)=>b.km-a.km);$("card").hidden=false;
+ $("card").innerHTML=`<h2>${{worked:"It got through",partly:"It only worked one way",failed:"Nothing came back"}[c.result]}</h2><p>${H.plural(c.count,"try").replace("trys","tries")}, last on ${H.day(c.seen*1000)}.</p>${by.length?`<b>Heard by</b><ul>${by.map(r=>`<li><span>${esc(r.name)}</span><span>${R.far(r.km)}</span></li>`).join("")}</ul>`:c.result==="failed"?"":"<p>We couldn't match it to a repeater.</p>"}`;arcs(c,by);if(by.length)H.fit([c,...by],{pitch:62,padding:120})};
+H.map.on("click",e=>{const c=H.cellAt({lat:e.lngLat.lat,lon:e.lngLat.lng},H.map.getZoom()<10?4:1);if(c)pick(c);else{$("card").hidden=true;H.beam.set([])}});
+window.optReady=true;window.optTest=()=>pick(d.cells.slice().sort((a,b)=>b.by.length-a.by.length)[0]);
+})()</script></body></html>

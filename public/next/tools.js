@@ -14,10 +14,10 @@
 
   const run = (src) => new Promise((ok, no) => document.body.append(Object.assign(document.createElement("script"), { src, async: false, onload: ok, onerror: () => no(new Error(src)) })));
 
-  async function load({ gl, data, esc, ago, setReach, reachShown, tier }) {
+  async function load({ gl, data, esc, ago, setReach, reachShown, tier, asIs }) {
     const page = new DOMParser().parseFromString(await (await fetch("/index.html")).text(), "text/html"), home = { "plan-panel": "tool-plan", "sim-panel": "tool-simulate", "sim-transport": "stage-foot" };
     for (const id of PARTS) document.getElementById(home[id] || "tool-spare").append(document.adoptNode(page.getElementById(id)));
-    document.querySelectorAll(".plan-mode-btn").forEach((b) => { const [name, what] = GOALS[b.dataset.mode]; b.innerHTML = `<b>${name}</b><small>${what}</small>`; });
+    if (!asIs) document.querySelectorAll(".plan-mode-btn").forEach((b) => { const [name, what] = GOALS[b.dataset.mode]; b.innerHTML = `<b>${name}</b><small>${what}</small>`; });
     document.getElementById("plan-share").textContent = "Share link";
 
     const map = new L.ToolMap(gl, document.getElementById("shelf"));
