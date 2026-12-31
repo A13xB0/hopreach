@@ -5,6 +5,7 @@ package siting
 
 import (
 	"math"
+	"sync"
 
 	"hopreach/internal/propagation"
 )
@@ -250,23 +251,42 @@ func (f *fit) improve(i int, mayMove bool) {
 	f.now[i] = best
 }
 
+// bestAt is the height and gain that explain the evidence best at one spot.
 func (f *fit) bestAt(i int, s Setup, grounds []propagation.Ground) (Setup, float64) {
-	best, score := s, math.Inf(1)
 	others := f.others(i)
-	for at, h := range heights {
-		spares := f.spares(i, h, grounds)
-		for _, g := range gains {
-			sum := unlikely(h, g, s.MovedM)
-			for k, v := range spares {
-				sum += f.surprise(&f.pairs[f.of[i][k]], v+g)
-			}
-			sum += f.testSurprise(i, at, g, others)
-			if sum < score {
-				score, best.HeightM, best.GainDB = sum, h, g
-			}
+	var gain, sum [8]float64 // by heights
+	var wg sync.WaitGroup
+	for at := range heights {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			gain[at], sum[at] = f.bestGain(i, at, s.MovedM, grounds, others)
+		}()
+	}
+	wg.Wait()
+	best := 0
+	for at := range heights {
+		if sum[at] < sum[best] {
+			best = at
 		}
 	}
-	return best, score
+	s.HeightM, s.GainDB = heights[best], gain[best]
+	return s, sum[best]
+}
+
+func (f *fit) bestGain(i, height int, movedM float64, grounds []propagation.Ground, others []float64) (gain, score float64) {
+	score = math.Inf(1)
+	spares := f.spares(i, heights[height], grounds)
+	for _, g := range gains {
+		sum := unlikely(heights[height], g, movedM) + f.testSurprise(i, height, g, others)
+		for k, v := range spares {
+			sum += f.surprise(&f.pairs[f.of[i][k]], v+g)
+		}
+		if sum < score {
+			gain, score = g, sum
+		}
+	}
+	return gain, score
 }
 
 // groundsFrom is the ground on each of i's pairs if it were somewhere else.
