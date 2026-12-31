@@ -132,6 +132,9 @@ func regionKey(name string) [16]byte {
 // is tried in turn since computing the code requires the *key*, which
 // isn't itself present in the packet.
 //
+// The code is only 16 bits, so two regions can fit the same packet. Then
+// neither is returned.
+//
 // Verified against real production data before this was written: a real
 // captured packet's embedded transport_code_1 (0x3fee) matched exactly
 // one candidate ("#ioi") out of a realistic candidate set, computed
@@ -157,15 +160,31 @@ func decodePacketRegion(rawHex string, candidateKeys map[string][16]byte) (regio
 	msg = append(msg, payload...)
 
 	for name, key := range candidateKeys {
-		mac := hmac.New(sha256.New, key[:])
-		mac.Write(msg)
-		sum := mac.Sum(nil)
-		code := uint16(sum[0]) | uint16(sum[1])<<8 // little-endian, matching calcTransportCode's own uint16_t output
-		if code == transportCode1 {
-			return name, true
+		if transportCode(key, msg) != transportCode1 {
+			continue
 		}
+		if region != "" {
+			return "", false // two regions fit, and nothing here says which
+		}
+		region = name
 	}
-	return "", false
+	return region, region != ""
+}
+
+// transportCode is MeshCore's calcTransportCode: the first two bytes of the
+// HMAC, little-endian, with the reserved values 0 and 0xFFFF moved by one.
+func transportCode(key [16]byte, msg []byte) uint16 {
+	mac := hmac.New(sha256.New, key[:])
+	mac.Write(msg)
+	sum := mac.Sum(nil)
+	switch code := uint16(sum[0]) | uint16(sum[1])<<8; code {
+	case 0:
+		return 1
+	case 0xFFFF:
+		return 0xFFFE
+	default:
+		return code
+	}
 }
 
 // Participation is one walk of GET /api/packets' real observed result —
@@ -339,12 +358,8 @@ func tallyPacket(result Participation, idx prefixIndex, candidateKeys map[string
 // MeshCore repeater can have more than one region enabled at once (see
 // RegionMap's own support for a node holding several regions' transport
 // keys simultaneously) — collapsing to a single "dominant" scope would
-// silently drop real memberships. Unlike the project's earlier, incorrect
-// channel-name-based approach, a match here comes from an HMAC transport
-// code verification, which is either right or it isn't — there's no
-// "probably noise, filter it out" case the way a fuzzy signal would need;
-// every entry in counts is a genuine, cryptographically confirmed
-// observation, so no minimum-count threshold is applied.
+// silently drop real memberships. No minimum count is applied: packets that
+// fit more than one region were already left out by decodePacketRegion.
 func ObservedScopes(counts map[string]int) []string {
 	if len(counts) == 0 {
 		return nil
