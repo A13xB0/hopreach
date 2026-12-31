@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HopReach</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style-planner.css">
+<link rel="stylesheet" href="style-sim-panel.css">
+<link rel="stylesheet" href="style-simulator.css">
+<link rel="stylesheet" href="style-leaflet.css">
+<link rel="stylesheet" href="style-mobile.css">
+<link rel="stylesheet" href="next/next.css">
+<link rel="stylesheet" href="next/tools.css">
+<link rel="stylesheet" href="site-theme.css">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" id="brand"></a>
+  <nav class="jobs" aria-label="Places">
+    <button data-place="coverage">Coverage</button>
+    <button data-place="meshmapper">MeshMapper</button>
+    <button data-place="plan">Plan</button>
+    <button data-place="simulate">Simulate</button>
+  </nav>
+  <button class="icon" id="theme" aria-label="Switch light or dark"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+</header>
+<main>
+  <section class="side" id="side">
+    <button class="grab" id="grab" aria-label="Resize this panel"></button>
+    <div class="ask">
+      <h1 id="question"></h1>
+      <form class="find" id="search"><input id="find" type="search" autocomplete="off" aria-label="Find a place"><button type="button" id="here" title="Use my location" aria-label="Use my location"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><ul class="hits" hidden></ul></form>
+    </div>
+    <div id="answer" aria-live="polite"></div>
+    <div id="tool-plan" hidden></div>
+    <div id="tool-simulate" hidden></div>
+  </section>
+  <section class="stage" id="map-wrap">
+    <div id="map"></div>
+    <button class="show" id="tilt" aria-pressed="true">3D</button>
+    <div id="shelf" hidden></div>
+    <div id="stage-foot"></div>
+    <figure class="sky" id="sky" hidden><div id="slice"></div></figure>
+  </section>
+</main>
+<div id="tool-spare"></div>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="config.js"></script>
+<script src="wasm_exec.js"></script>
+<script src="wasm-bridge.js"></script>
+<script src="terrain.js"></script>
+<script src="propagation.js"></script>
+<script src="measured.js"></script>
+<script src="next/gl-leaflet.js"></script>
+<script src="next/field.js"></script>
+<script src="next/reach.js"></script>
+<script src="next/beam.js"></script>
+<script src="next/skyline.js"></script>
+<script src="next/mapstyle.js"></script>
+<script src="next/search.js"></script>
+<script src="next/answers.js"></script>
+<script src="next/coverage.js"></script>
+<script src="next/mapper.js"></script>
+<script src="next/tools.js"></script>
+<script src="next/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+/* The planner and simulator inside the side panel, in the page's own look. */
+#tool-spare{position:absolute;width:0;height:0}#tool-spare>#map-tools,#tool-spare>#companion-pin-hint{display:none}
+#plan-panel,#sim-panel{position:static;width:auto;max-width:none;height:auto;max-height:none;min-width:0;padding:0 24px 28px;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible;transform:none;display:flex;flex-direction:column;gap:10px;font-size:16px;color:var(--ink)}
+#plan-panel.hidden,#sim-panel.hidden{display:none}
+#plan-panel .panel-grab,#sim-panel .panel-grab,.plan-panel-header{display:none}
+#plan-panel button,#sim-panel button,.sim-modal button{min-height:40px;border-radius:6px;font-size:16px}
+#plan-panel input,#plan-panel select,#sim-panel input:not([type=checkbox]),#sim-panel select{min-height:40px;font-size:16px;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px}
+#plan-panel>*{order:5;margin:0}
+.plan-mode-buttons{order:1!important;display:grid;grid-template-columns:1fr;gap:0;border-block:1px solid var(--line)}
+#plan-panel .plan-mode-btn{display:grid;grid-template-columns:1fr;gap:0;text-align:left;padding:10px 12px;margin:0;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink)}
+#plan-panel .plan-mode-btn:last-child{border-bottom:0}
+.plan-mode-btn b{font-weight:600}.plan-mode-btn small{font-size:15px;color:var(--muted)}
+#plan-panel .plan-mode-btn:hover{background:var(--well)}
+#plan-panel .plan-mode-btn.active{background:var(--accent);color:var(--on-accent)}.plan-mode-btn.active small{color:inherit}
+#plan-mode-hint{order:2}#plan-repeater-section,#plan-override-section,#plan-los-section,#plan-connect-section,#plan-area-section{order:3}#plan-coverage-status{order:4}
+.plan-hint{background:var(--well);color:var(--ink);border:0;border-radius:6px;padding:10px 12px;font-size:15.5px;line-height:1.4}
+.plan-section-title,.sim-acc-title{color:var(--ink);font-size:16px;font-weight:600;text-transform:none;letter-spacing:0}
+.plan-promoted-btn{background:var(--accent);color:var(--on-accent);border:0;font-weight:600}
+.plan-checkbox-row{color:var(--ink);font-size:16px}
+#shelf{position:absolute;top:120px;right:10px;width:230px;display:grid;gap:8px;z-index:2}
+#shelf>div{position:static;width:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:15px;margin:0}
+#shelf details{margin:0;border:0;padding:0}#shelf select{width:100%}
+#stage-foot{position:absolute;left:14px;right:14px;bottom:44px;z-index:3;pointer-events:none}#stage-foot .sim-transport{position:static;pointer-events:auto;right:auto;max-width:760px;margin:auto;background:var(--card);border-color:var(--line);color:var(--ink)}
+.tool-tip .maplibregl-popup-content,.tool-popup .maplibregl-popup-content{background:var(--card);color:var(--ink);font:15px/1.4 var(--sans);padding:10px 12px;border-radius:6px;box-shadow:0 8px 24px -8px rgb(0 0 0/.5);max-height:320px;overflow:auto}
+.tool-tip{pointer-events:none}.tool-popup h3{margin:0 18px 4px 0;font-size:16px}.tool-popup p{margin:0 0 6px}.tool-popup .maplibregl-popup-close-button{font-size:22px;width:32px;height:32px;color:var(--muted)}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip{border-top-color:var(--card)}
+@media(max-width:800px){#plan-panel,#sim-panel{padding:0 16px 24px}#shelf{display:none}.plan-mode-buttons{grid-template-columns:1fr}}
