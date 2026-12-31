@@ -256,6 +256,10 @@ func main() {
 		go servePlanning(cfg)
 	}
 
+	if cfg.MeshMapper.APIKey != "" {
+		go keepMeasured(cfg)
+	}
+
 	recordWebsiteHardwareOnce()
 	go startMemorySampling()
 

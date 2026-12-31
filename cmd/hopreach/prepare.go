@@ -71,15 +71,12 @@ type jsConfig struct {
 	SiteSubtitle   string    `json:"siteSubtitle"`
 	MapCenter      []float64 `json:"mapCenter"`
 	MapZoom        int       `json:"mapZoom"`
-	ClusterMarkers bool      `json:"clusterMarkers"`
 	DataURL        string    `json:"dataUrl"`
 	MetaURL        string    `json:"metaUrl"`
 	DemZoom        int       `json:"demZoom"`
 	DemTileURLBase string    `json:"demTileURLBase"`
-	// CARTO's raster basemaps (the Dark base layer and its label/road
-	// overlays) require an API key; without one every tile carries an
-	// "API KEY REQUIRED" watermark. Empty means anonymous tiles.
-	CartoApiKey string `json:"cartoApiKey"`
+	// Measured says there is a data/measured.json to offer as a layer.
+	Measured bool `json:"measured"`
 	// The real CoreScope instance this deployment pulls repeater/reach data
 	// from — exposed so the frontend can link out to it (e.g. "Replay a
 	// real CoreScope packet"'s own description) rather than hardcoding one
@@ -107,12 +104,12 @@ type jsConfig struct {
 func buildJSConfig(yc yconfig.Config, logoURL string) jsConfig {
 	var c jsConfig
 	c.SiteName = yc.Site.Name
+	c.Measured = yc.MeshMapper.APIKey != ""
 	c.SiteSubtitle = yc.Site.Subtitle
 	c.LogoURL = logoURL
 	c.HomeURL = yc.Site.HomeURL
 	c.MapCenter = []float64{yc.Map.CenterLat, yc.Map.CenterLon}
 	c.MapZoom = yc.Map.Zoom
-	c.ClusterMarkers = yc.Map.ClusterMarkers
 	c.DataURL = "data/repeaters.geojson"
 	c.MetaURL = "data/meta.json"
 	c.DemZoom = yc.Terrain.DEMZoom
@@ -120,14 +117,6 @@ func buildJSConfig(yc yconfig.Config, logoURL string) jsConfig {
 	// never the upstream tile host directly — see terrain.js for why
 	// (CORS/canvas).
 	c.DemTileURLBase = "/dem-tiles"
-	// The environment wins over config.yaml for this one value because a
-	// tile key is deployment identity, not pipeline configuration - the
-	// docker-compose file passes CARTO_API_KEY straight through so an
-	// operator never has to maintain a config.yaml override just for it.
-	c.CartoApiKey = yc.Map.CartoAPIKey
-	if v := os.Getenv("CARTO_API_KEY"); v != "" {
-		c.CartoApiKey = v
-	}
 	c.CorescopeURL = yc.CoreScope.APIURL
 	c.Propagation.FrequencyMhz = yc.Propagation.FrequencyMHz
 	c.Propagation.TxPowerDbm = yc.Propagation.TxPowerDBm

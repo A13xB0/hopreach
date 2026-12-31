@@ -33,6 +33,7 @@ type SiteAnswer struct {
 	Map   Map       `json:"map"`
 	Sites []Site    `json:"sites"`
 	Area  *Progress `json:"area,omitempty"` // with an outline: the sites added in turn
+	Tests *Tested   `json:"tests,omitempty"`
 }
 
 // Site is what one of them would do on its own.
@@ -44,6 +45,7 @@ type Site struct {
 	Adds      []byte     `json:"adds"`     // one bit per map cell
 	Links     []SiteLink `json:"links"`    // best first
 	Access    *Access    `json:"access,omitempty"`
+	Tests     *Tests     `json:"tests,omitempty"`
 }
 
 // SiteLink is a predicted link from a site to a repeater already there.
@@ -114,7 +116,8 @@ func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) 
 	area := newRaster(q.bounds())
 	near := area.within(q.Repeaters, p.MaxRangeKm)
 
-	grid, err := h.load(around(append(area.corners(), near...), 1))
+	loaded := around(append(area.corners(), near...), 1)
+	grid, err := h.load(loaded)
 	if err != nil {
 		return SiteAnswer{}, err
 	}
@@ -133,10 +136,15 @@ func (h *Handler) site(ctx context.Context, q SiteQuestion) (SiteAnswer, error) 
 			return SiteAnswer{}, err
 		}
 	}
+	tests := h.tests(area, q.Area, loaded)
+	out.Tests = tests.source()
 	sofar := now
 	for _, s := range q.Sites {
 		site, would, err := h.describe(ctx, area, grid, p, s, now, q.Repeaters)
 		if err != nil {
+			return SiteAnswer{}, err
+		}
+		if site.Tests, _, err = tests.reachedBy(ctx, grid, h.cfg.Propagation, s); err != nil {
 			return SiteAnswer{}, err
 		}
 		out.Sites = append(out.Sites, site)

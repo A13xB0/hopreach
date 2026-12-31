@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { gotoReady } = require("./helpers");
+const { gotoReady, openPlan } = require("./helpers");
 const {
   TEST_PLAN,
   UNORDERED_PLAN,
@@ -21,7 +21,7 @@ test("the replay transport plays, pauses, and seeks in both directions", async (
   test.slow(); // link-building fetches real DEM tiles
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -82,7 +82,7 @@ test("keep-all-paths toggles the map view live, after a run has already finished
   test.slow(); // link-building fetches real DEM tiles
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -367,7 +367,7 @@ test("replays a real CoreScope packet: proven vs. predicted bottleneck analysis"
 test("the API decodes real packet regions server-side", async ({ request }) => {
   const crypto = require("crypto");
 
-  const statsResp = await request.get("http://localhost:8080/mesh-api/api/scope-stats");
+  const statsResp = await request.get("/mesh-api/api/scope-stats");
   test.skip(!statsResp.ok(), "scope-stats unavailable");
   const names = ((await statsResp.json()).byRegion || []).map((r) => r.name).filter(Boolean);
   test.skip(names.length === 0, "no live regions to decode against");
@@ -376,7 +376,7 @@ test("the API decodes real packet regions server-side", async ({ request }) => {
   const until = Date.now();
   const since = until - 6 * 60 * 60 * 1000;
   const pktResp = await request.get(
-    `http://localhost:8080/mesh-api/api/packets?since=${since}&until=${until}&limit=200`
+    `/mesh-api/api/packets?since=${since}&until=${until}&limit=200`
   );
   expect(pktResp.ok(), "the packet window must not error — a 502 here is the " +
     "replay being broken, not the mesh being quiet").toBeTruthy();
@@ -403,7 +403,7 @@ test("the API decodes real packet regions server-side", async ({ request }) => {
     return "";
   };
 
-  const rawResp = await request.get("http://localhost:8080/corescope-api/api/packets?limit=200");
+  const rawResp = await request.get("/corescope-api/api/packets?limit=200");
   test.skip(!rawResp.ok(), "vendor API unavailable for cross-checking");
   const rawByHash = new Map(
     ((await rawResp.json()).packets || []).filter((p) => p.raw_hex).map((p) => [p.hash, p.raw_hex])
@@ -427,49 +427,20 @@ test("the API decodes real packet regions server-side", async ({ request }) => {
   expect(scoped).toBeGreaterThan(0);
 });
 
-// Simulate mode is about individual repeaters and the links between them,
-// and both the coverage raster and marker clustering get in the way of
-// that — clustering especially, since a cluster bubble is itself a marker
-// and swallows clicks meant for the simulated node underneath it.
-test("entering simulate mode clears coverage and clustering, and restores them on exit", async ({ page }) => {
-  await page.waitForFunction(() => document.querySelectorAll(".leaflet-marker-icon").length > 0, { timeout: 60_000 });
-
-  const state = () =>
-    page.evaluate(() => {
-      let coverageOn = null;
-      document.querySelectorAll(".leaflet-control-layers-overlays label").forEach((l) => {
-        if (l.textContent.includes("Estimated coverage")) coverageOn = l.querySelector("input").checked;
-      });
-      return {
-        coverageOn,
-        clusters: document.querySelectorAll(".marker-cluster").length,
-        clusterDisabled: (document.getElementById("disable-clustering-toggle") || {}).checked,
-      };
-    });
-
-  const before = await state();
-  test.skip(before.coverageOn === null, "no coverage overlay published in this build");
-
+// The coverage gets in the way of single repeaters and the links between them.
+test("entering simulate mode hides the coverage, and leaving puts it back", async ({ page }) => {
+  const shown = () => page.evaluate(() => window.HopPage.H.reachShown());
+  expect(await shown()).toBe(true);
   await page.click("#sim-toggle");
-  await expect.poll(async () => (await state()).coverageOn, { timeout: 10_000 }).toBe(false);
-  const during = await state();
-  expect(during.clusterDisabled).toBe(true);
-  expect(during.clusters).toBe(0);
-
-  // Restored, not blanket re-enabled.
+  await expect.poll(shown).toBe(false);
   await page.click("#sim-panel-close");
-  await expect.poll(async () => (await state()).coverageOn, { timeout: 10_000 }).toBe(before.coverageOn);
-  expect((await state()).clusterDisabled).toBe(before.clusterDisabled);
+  await expect.poll(shown).toBe(true);
 
-  // Someone who had already turned clustering off keeps it off afterwards,
-  // rather than having the map reconfigured behind them.
-  await page.evaluate(() => {
-    const el = document.getElementById("disable-clustering-toggle");
-    el.checked = true;
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  // Someone who had already hidden it keeps it hidden.
+  await page.click("#plan-toggle");
+  await page.uncheck("#plan-toggle-coverage");
+  await page.click("#plan-panel-close");
   await page.click("#sim-toggle");
   await page.click("#sim-panel-close");
-  await expect.poll(async () => (await state()).clusterDisabled, { timeout: 10_000 }).toBe(true);
+  expect(await shown()).toBe(false);
 });
-

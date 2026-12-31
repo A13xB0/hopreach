@@ -33,7 +33,7 @@
     return rgba;
   }
 
-  // Rows are spaced evenly in latitude, but Leaflet stretches an image evenly
+  // Rows are spaced evenly in latitude, but the map stretches an image evenly
   // in Web Mercator. Over ±0.9° at 56°N that puts coverage ~1.2 km off; drawn
   // as n bands it's ~20 m at 8. Returns each band's rows [y0, y1) and edges.
   function latitudeBands(height, north, south, n) {

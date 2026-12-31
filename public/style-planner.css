@@ -10,7 +10,7 @@
 #map-tools {
   position: absolute;
   /* Sits above the replay transport bar when one is showing (see
-     --transport-clearance, measured in app.js) and drops back to the map's
+     --transport-clearance, measured in map/sheet.js) and drops back to the map's
      own bottom edge when there isn't one. */
   bottom: calc(0.75rem + var(--transport-clearance, 0px));
   left: 0.75rem;
@@ -23,20 +23,16 @@
      bug affecting every control on the page, not just this one. `right`
      caps the box at the viewport edge same as `left` already did, and
      flex-wrap lets a fourth button drop to a second row instead of
-     pushing the box past that cap. --map-tools-clearance (set in app.js)
-     already measures the row's real rendered height via ResizeObserver, so
-     a wrapped two-row layout pushes bottom-docked controls up correctly
-     without any change there. */
+     pushing the box past that cap. */
   right: 0.75rem;
   flex-wrap: wrap;
-  /* Leaflet's own control corners sit at z-index:1000, and the layers
-     control (top-right, expanded) can overlap the panel's top edge since
-     the panel spans the full right side — this must stay above that. */
   z-index: 1100;
   display: flex;
   gap: 0.5rem;
+  pointer-events: none; /* the gaps belong to the map */
 }
 #map-tools button {
+  pointer-events: auto;
   background: var(--accent);
   color: var(--on-accent);
   border: none;
@@ -394,3 +390,31 @@
 }
 .plan-hint.hidden { display: none; }
 
+/* Verdict from running a proposed connect-repeaters route through the
+   flood simulator (see planner-worker.js's checkRoute). Colour carries the
+   same three states the text does — delivered every trial, delivered
+   sometimes, never got through — so a glance is enough. */
+.plan-route-check {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.4rem 0 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  background: rgba(255, 255, 255, 0.03); background: color-mix(in srgb, var(--overlay-ink) 3%, transparent);
+  font-size: 0.72rem;
+}
+.plan-route-check.hidden { display: none; }
+.plan-route-check.good { border-left-color: var(--status-active); }
+.plan-route-check.warn { border-left-color: var(--status-degraded); }
+.plan-route-check.bad { border-left-color: #f87171; }
+.plan-route-check-head { font-weight: 700; color: var(--text); }
+.plan-route-check.good .plan-route-check-head { color: var(--status-active); }
+.plan-route-check.warn .plan-route-check-head { color: var(--status-degraded); }
+.plan-route-check.bad .plan-route-check-head { color: #f87171; }
+.plan-route-check-detail { color: var(--text-muted); line-height: 1.35; }
+
+/* The grabber is only for the phone's sheets: style-mobile.css shows it. */
+.panel-grab { display: none; }

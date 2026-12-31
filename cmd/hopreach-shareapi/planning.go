@@ -3,9 +3,11 @@ package main
 import (
 	"log"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	yconfig "hopreach/internal/config"
+	"hopreach/internal/meshmapper"
 	"hopreach/internal/planapi"
 	"hopreach/internal/propagation"
 )
@@ -31,6 +33,8 @@ func planningConfig(c yconfig.Config) planapi.Config {
 			MaxRangeKm: p.MaxRangeKm, MarginGreenDB: p.MarginGreenDB,
 		},
 		DEMZoom: c.Terrain.DEMZoom, DEMCacheDir: c.Terrain.DEMCacheDir, DEMTileURL: c.Terrain.DEMTileURLBase,
-		AccessFile: c.Planning.AccessFile,
+		AccessFile:    c.Planning.AccessFile,
+		TestsFile:     filepath.Join(c.OutputDir, meshmapper.FileName),
+		RepeatersFile: filepath.Join(c.OutputDir, "repeaters.geojson"),
 	}
 }

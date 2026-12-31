@@ -46,8 +46,8 @@
 
   /* --- bottom stack ------------------------------------------------- */
   /* Bottom to top: tab bar (pinned to the very bottom), then the replay
-     transport, then any sheet, then Leaflet's own bottom controls. Each
-     layer clears the one below it using heights app.js measures live, so
+     transport, then any sheet. Each
+     layer clears the one below it using heights map/sheet.js measures live, so
      nothing here assumes a fixed row height. */
   #map-tools {
     left: 0;
@@ -97,59 +97,6 @@
   #companion-pin-toggle.active { background: rgba(249, 115, 22, 0.3); color: var(--text); }
 
   .sim-transport { bottom: var(--tools-h, 0px); }
-  #map-wrap .leaflet-bottom.leaflet-left {
-    bottom: calc(var(--tools-h, 0px) + var(--transport-clearance, 0px) + 6px);
-  }
-
-  /* The credits used to float as their own strip in the gap just above the
-     tab bar, which read as a second, half-height bar and cost the map a
-     line of height for something nobody looks at. On a phone the only
-     thing left in this corner is the attribution (the legend moved into
-     the Map options sheet), so the corner becomes the bar's own bottom
-     line instead: one solid piece of bottom chrome rather than two
-     stacked ones. #map-tools reserves the room for it below the buttons,
-     and it draws on top of the bar's background (z-index above the bar,
-     transparent, no border of its own). */
-  #map-wrap .leaflet-bottom.leaflet-right {
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 1260;
-    /* Only the credits themselves should take taps; the rest of this strip
-       is the tab bar's background showing through. */
-    pointer-events: none;
-  }
-  #map-tools { padding-bottom: 15px; }
-  .leaflet-container .leaflet-control-attribution {
-    pointer-events: auto;
-    width: 100%;
-    max-width: 100%;
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    backdrop-filter: none;
-    padding: 0 0.6rem 2px;
-    text-align: center;
-    font-size: 0.55rem;
-    line-height: 1.1;
-    white-space: nowrap;
-    overflow-x: auto;
-  }
-
-  /* A sheet is bottom-docked and full-width, so the side-panel offsets
-     that shift Leaflet's corners and the transport bar out from under a
-     right-edge sidebar no longer apply — and at <=500px the old rules
-     pushed them 90vw off-screen. Later in the file than those rules, so
-     this wins at equal specificity. */
-  #map-wrap.plan-open .leaflet-top.leaflet-right,
-  #map-wrap.plan-open .leaflet-bottom.leaflet-right,
-  #map-wrap.sim-open .leaflet-top.leaflet-right,
-  #map-wrap.sim-open .leaflet-bottom.leaflet-right,
-  #map-wrap.plan-open .sim-transport,
-  #map-wrap.sim-open .sim-transport {
-    right: 0;
-  }
-
   /* --- panels as bottom sheets -------------------------------------- */
   #plan-panel,
   #sim-panel {
@@ -180,7 +127,7 @@
     background: var(--card-bg);
     border-radius: 18px 18px 0 0;
     cursor: grab;
-    /* The drag is handled by pointer events in app.js; without this the
+    /* The drag is handled by pointer events in map/sheet.js; without this the
        browser claims the gesture for scrolling first. */
     touch-action: none;
   }
@@ -227,91 +174,6 @@
     border-bottom: none;
     margin-bottom: 0;
   }
-
-  /* --- the Map options sheet ---------------------------------------- */
-  .mobile-sheet {
-    display: flex;
-    flex-direction: column;
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: calc(var(--tools-h, 0px) + var(--transport-clearance, 0px));
-    max-height: 78%;
-    background: var(--card-bg);
-    border-top: 1px solid var(--border);
-    border-radius: 18px 18px 0 0;
-    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6); box-shadow: 0 -10px 30px color-mix(in srgb, var(--shadow-ink) 60%, transparent);
-    z-index: 1200;
-  }
-  .mobile-sheet.hidden { display: none; }
-  .mobile-sheet-grab { height: 22px; flex-shrink: 0; }
-  .mobile-sheet-grab::after {
-    content: "";
-    display: block;
-    width: 42px;
-    height: 4px;
-    margin: 9px auto 0;
-    border-radius: 999px;
-    background: var(--text-muted);
-    opacity: 0.5;
-  }
-  .mobile-sheet-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.1rem 0.85rem 0.5rem;
-    border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
-  }
-  .mobile-sheet-title { font-weight: 700; font-size: 0.9rem; }
-  .mobile-sheet-close {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    font-size: 1rem;
-    min-width: 44px;
-    min-height: 44px;
-    cursor: pointer;
-  }
-  .mobile-sheet-body {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 0.7rem 0.85rem 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    /* These controls normally sit inside .leaflet-container, which is
-       where they inherit Leaflet's own 12px type from. The sheet is a
-       sibling of the map, not a descendant, so without this they'd render
-       at the page's 16px base and tower over everything around them. */
-    font-size: 0.78rem;
-    line-height: 1.4;
-  }
-
-  /* Controls moved in here from Leaflet's corners (see app.js's
-     syncMapOptionsSheet) are no longer inside .leaflet-right, so Leaflet's
-     own float/margin rules stop applying on their own — what's left is to
-     let them fill the sheet's width instead of hugging a map edge. */
-  #map-options-body > * {
-    width: 100% !important;
-    max-width: none !important;
-    margin: 0 !important;
-    float: none !important;
-    box-shadow: none !important;
-  }
-  #map-options-body .leaflet-control-layers-expanded { width: 100%; }
-  /* The basemap list is collapsed-to-an-icon on the map, which makes no
-     sense in a sheet — show it expanded. */
-  #map-options-body .leaflet-control-layers-toggle { display: none; }
-  #map-options-body .leaflet-control-layers-list { display: block; }
-  #map-options-body label { display: flex; align-items: center; gap: 0.4rem; min-height: 34px; }
-  /* These controls are sized for a cramped corner of the map on desktop
-     (down to 0.68rem); in a sheet there's room to read them, and 11px
-     labels next to Leaflet's own 13.5px ones just looked inconsistent. */
-  #map-options-body .map-control-header,
-  #map-options-body .plan-checkbox-row,
-  #map-options-body .legend { font-size: 0.8rem; }
-  #map-options-body .map-control-header { min-height: 44px; }
 
   /* --- panel content at phone width --------------------------------- */
   /* .plan-row lets its select flex down to min-width:0, which on a 412px

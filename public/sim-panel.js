@@ -184,7 +184,7 @@
 
   // Basic/Advanced is a shared primitive, not a per-section setting — one
   // flag, persisted per browser (same pattern as the saved basemap choice
-  // in app.js), so a technical user who switches to Advanced once doesn't
+  // in map/core.js), so a technical user who switches to Advanced once doesn't
   // have to repeat that every session, while a first-time basic visitor
   // never sees it unless they ask.
   function setSimTier(tier) {

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { gotoReady } = require("./helpers");
+const { gotoReady, openPlan } = require("./helpers");
 const {
   TEST_PLAN,
   UNORDERED_PLAN,
@@ -83,7 +83,7 @@ test("loads planned repeaters, builds links, adds a message sender, runs a simul
   // Load the seeded plan so its repeaters are available to "Load planned
   // repeaters" (planner.js never auto-resumes a saved plan on its own).
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await expect(page.locator("#plan-repeater-list .plan-list-item")).toHaveCount(2);
   await page.click("#plan-toggle"); // back off plan mode; also closes the plan panel
 
@@ -182,7 +182,7 @@ test("repeater rankings can be sorted from the full-window view", async ({ page 
   test.slow();
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -220,7 +220,7 @@ test("search policies finds a composite policy and shows an action list", async 
   test.slow();
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -270,7 +270,7 @@ test("search policies finds a composite policy and shows an action list", async 
 // nothing or erroring.
 test("adaptive optimizer refuses to run before a policy search", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -297,7 +297,7 @@ test("adaptive optimizer runs after a policy search and shows a result with hold
   test.slow();
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -375,7 +375,7 @@ test("adaptive optimizer can be cancelled mid-run", async ({ page }) => {
   test.slow();
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -419,7 +419,7 @@ test("stress test sweeps load levels and shows a capacity curve", async ({ page 
   test.slow();
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -441,7 +441,7 @@ test("stress test sweeps load levels and shows a capacity curve", async ({ page 
 
 test("clicking a repeater marker opens the repeaters modal, and applied settings persist", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -486,7 +486,7 @@ test("clicking a repeater marker opens the repeaters modal, and applied settings
 
 test("bulk-apply fills every row's matching field, and only commits on Apply", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");

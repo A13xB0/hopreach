@@ -6,7 +6,7 @@
 // module's real syntax tree and reports identifiers that resolve to nothing:
 // neither declared in the file, nor a parameter, nor a known global.
 //
-// Run: node tools/check_module_refs.mjs [file...]   (default: public/*.js)
+// Run: node tools/check_module_refs.mjs [file...]   (default: public/ and public/map/)
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "acorn";
@@ -20,7 +20,7 @@ const BROWSER_GLOBALS = new Set([
   "performance", "crypto", "structuredClone", "getComputedStyle", "DOMParser",
   "Worker", "Image", "matchMedia", "history", "screen", "AbortController",
   "ResizeObserver", "MutationObserver", "URLSearchParams", "WebAssembly",
-  "createImageBitmap", "OffscreenCanvas", "FinalizationRegistry", "importScripts", "ImageData",
+  "createImageBitmap", "addEventListener", "removeEventListener", "OffscreenCanvas", "Response", "DecompressionStream", "FinalizationRegistry", "importScripts", "ImageData",
 ]);
 const JS_GLOBALS = new Set([
   "Object", "Array", "String", "Number", "Boolean", "Math", "JSON", "Date", "RegExp",
@@ -34,8 +34,8 @@ const JS_GLOBALS = new Set([
 // Third-party and cross-module surfaces these pages genuinely load first.
 const PAGE_GLOBALS = new Set([
   "L", "MeshApi", "MeshFrame", "SimTopology", "HopReachEvidence", "HopReachPlanner",
-  "MCCoverageMap", "HOPREACH_CONFIG", "Go", "meshsim",
-  "MeshSim", "Propagation", "Terrain", "HopReachCartoTiles", "HopReachBrand", "HopReachRamp",
+  "MCCoverageMap", "HOPREACH_CONFIG", "Go", "maplibregl", "meshsim",
+  "MeshSim", "Propagation", "Terrain", "HopReachBrand", "HopReachRamp",
 ]);
 
 const KNOWN = new Set([...BROWSER_GLOBALS, ...JS_GLOBALS, ...PAGE_GLOBALS]);
@@ -107,8 +107,8 @@ function freeIdentifiers(ast, bound) {
 
 const files = process.argv.length > 2
   ? process.argv.slice(2)
-  : readdirSync("public").filter((f) => f.endsWith(".js") && f !== "wasm_exec.js")
-      .map((f) => join("public", f));
+  : ["public", "public/map"].flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith(".js") && f !== "wasm_exec.js")
+      .map((f) => join(dir, f)));
 
 let failed = 0;
 for (const file of files) {

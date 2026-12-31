@@ -82,7 +82,7 @@ async function openAdvancedAccordion(page, accordionId) {
 
 // Finds a point on the map that a click will actually reach the map with.
 // Anything sitting on top — a repeater marker, a cluster bubble, a docked
-// control — consumes the click itself, and Leaflet never fires its own map
+// control — consumes the click itself, and the map never sees a
 // click, so no node gets placed. Which points are covered depends entirely
 // on where the live repeater data happens to put markers, so a fixed
 // coordinate (the map's centre, say) works locally and then fails against
@@ -100,8 +100,8 @@ async function findClickableMapPoint(page, map) {
           const el = document.elementFromPoint(left + x, top + y);
           if (!el) return false;
           // Tiles and the map container itself are fine; a marker, a
-          // Leaflet control, or either docked panel is not.
-          return !el.closest(".leaflet-marker-icon, .leaflet-control, .leaflet-popup, #sim-panel, #plan-panel, #map-tools, #sim-transport");
+          // map control, or either docked panel is not.
+          return !el.closest(".maplibregl-marker, .maplibregl-ctrl, .maplibregl-popup, #stack, #three, #sim-panel, #plan-panel, #map-tools, #sim-transport");
         },
         { ...point, left: box.x, top: box.y }
       );
@@ -111,7 +111,7 @@ async function findClickableMapPoint(page, map) {
   throw new Error("no clickable point found on the map — every probe was covered");
 }
 
-// Leaflet occasionally swallows the very first click on a map right after
+// The map occasionally swallows the very first click on a map right after
 // it's been shown/resized (its own internal click-vs-drag detection can
 // still be settling) — pre-existing flakiness, not specific to any one
 // test. Retries on a fresh clear point rather than failing outright.
@@ -129,7 +129,7 @@ async function clickMapUntilNodeCount(page, map, position, expectedCount) {
   }
 }
 
-// Same pre-existing Leaflet click-swallowing flakiness as
+// Same click-swallowing flakiness as
 // clickMapUntilNodeCount above, generalized for "click this marker, then
 // wait for some other element to become visible as a result" instead of a
 // node-count check — CI runners (slower/more resource-constrained than a

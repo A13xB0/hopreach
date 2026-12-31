@@ -40,7 +40,7 @@
   const companionPinLayer = L.layerGroup().addTo(map); // predicted-neighbour lines + tooltip only
     
   // Real repeaters: {pubkey -> {id,label,lat,lon}}, populated by
-  // window.onRepeatersLoaded (called from app.js once the real repeater
+  // window.onRepeatersLoaded (called from map/tools.js once the real repeater
   // GeoJSON loads/reloads). Predicted neighbours for planned repeaters:
   // {repeaterId -> [{id,label,isReal,lat,lon,distanceKm,marginDb}]}, filled
   // in whenever a coverage preview result arrives. Observed neighbours for
@@ -167,6 +167,7 @@
   function renderRepeaterList() {
     const list = document.getElementById("plan-repeater-list");
     list.innerHTML = "";
+    map.fire("planchanged");
     if (S.plan.repeaters.length === 0) {
       list.innerHTML = '<div class="plan-empty">None yet — use "Add repeater" and click the map.</div>';
       return;
@@ -179,6 +180,7 @@
           : `${neighbors.length} predicted neighbour${neighbors.length === 1 ? "" : "s"}`;
       const row = document.createElement("div");
       row.className = "plan-list-item";
+      row.dataset.id = r.id;
       row.innerHTML = `
         <span class="plan-item-label">${escapeHtml(r.label)}</span>
         <span class="plan-item-sub">${r.lat.toFixed(4)}, ${r.lon.toFixed(4)}${r.antennaHeightM != null ? ` · ${r.antennaHeightM}m mast` : ""}</span>
@@ -224,7 +226,7 @@
         icon: L.divIcon({ className: "planned-marker-icon", html: '<div class="planned-marker-dot"></div>', iconSize: [16, 16] }),
       });
       // No separate marker.bindTooltip() here: showNeighborHighlight's own
-      // tooltip already shows the label as its title, and having Leaflet's
+      // tooltip already shows the label as its title, and having the marker's
       // built-in hover tooltip *and* the neighbour tooltip both trying to
       // show at once for the same hover is what caused the flicker.
       marker.on("dragend", () => {
@@ -236,10 +238,12 @@
         scheduleCoveragePreview();
       });
       marker.on("mouseover", () => {
-        const neighbors = S.plannedNeighborsById[r.id] || [];
-        showNeighborHighlight(marker.getLatLng(), r.label, neighbors, false);
+        const neighbors = S.plannedNeighborsById[r.id];
+        showNeighborHighlight(marker.getLatLng(), r.label, neighbors || [], false, !neighbors);
       });
       marker.on("mouseout", clearNeighborHighlight);
+      marker.on("click", () => map.fire("planpicked", { id: r.id }));
+      marker.on("drag", () => map.fire("plandragged", { id: r.id, latlng: marker.getLatLng() }));
       marker.addTo(plannedMarkersLayer);
     }
   }
@@ -249,7 +253,7 @@
   // A personal, local-only repositioning/height override of an *existing*
   // real repeater — never touches repeaters.geojson or anyone else's view.
   // Renders as a separate amber marker plus a dashed line back to the
-  // repeater's real position; the official marker (app.js, driven by the
+  // repeater's real position; the official marker (map/filters.js, driven by the
   // server data) is never hidden or replaced. Feeds into the same
   // coverage-preview worker as planned repeaters (see runCoveragePreview),
   // which is the literal "browser recalculates the coverage" ask.
@@ -467,6 +471,8 @@
       S.previewOverlay = null;
     }
     S.plannedNeighborsById = msg.neighbors || {};
+    clearNeighborHighlight(); // it would still show the old answer
+    map.fire("planpreview", { result: msg });
     renderAllPlannedNeighbors();
     renderRepeaterList();
     if (msg.empty) {
@@ -496,14 +502,9 @@
 
   // --- coverage toggles, moved into the Plan panel itself (PLAN-01) ------
   //
-  // Both checkboxes act on the SAME layer objects the floating Leaflet
-  // layers control already manages (window.MCCoverageMap's own
-  // coverageLayer, and this file's own previewOverlay) via plain
-  // map.addLayer/removeLayer — never a second, parallel visibility flag.
-  // Leaflet's own control listens for "add"/"remove" events on each
-  // registered layer to keep its own checkbox in sync, so driving the
-  // layer this way keeps both checkboxes for the same layer honest
-  // whichever one was actually clicked.
+  // Both checkboxes act on the SAME layer objects the map draws
+  // (window.MCCoverageMap's coverage, and this file's own previewOverlay),
+  // never a second, parallel visibility flag.
   function setPreviewVisible(visible) {
     if (!S.previewOverlay) return;
     if (visible) S.previewOverlay.addTo(map);
@@ -773,11 +774,6 @@
 
   // --- panel + save/load/export/import/share -------------------------
 
-  // The panel spans the full right edge, covering Leaflet's own top-right
-  // (basemap/layers) and bottom-right (legend) controls when open — shift
-  // them left to stay reachable rather than just having them disappear
-  // underneath it.
-  //
   // Closing the panel exits "plan mode" entirely: any active placement
   // mode turns off (so map clicks stop adding repeaters/hops once the
   // panel — and its mode buttons — are gone), and everything the plan
@@ -900,6 +896,17 @@
   window.HopReachPlanner = {
     getActivePlan: () => S.plan,
     getRealRepeaters: () => S.realRepeatersById,
+    // Moves a planned repeater or changes its mast, as dragging it would.
+    updateRepeater(id, change) {
+      const r = S.plan.repeaters.find((x) => x.id === id);
+      if (!r) return;
+      Object.assign(r, change);
+      renderRepeaterList();
+      redrawPlannedMarkers();
+      renderAllPlannedNeighbors();
+      scheduleCoveragePreview();
+    },
+    getPreviewOverlay: () => S.previewOverlay,
     setShowAllRealNeighbors,
     getShowAllRealNeighbors: () => S.showAllRealNeighborsEnabled,
     // Lets simulator.js keep the two full-height right-side panels mutually

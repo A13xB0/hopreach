@@ -49,6 +49,7 @@ type Config struct {
 	Schedule    ScheduleConfig    `yaml:"schedule"`
 	Share       ShareConfig       `yaml:"share"`
 	Planning    PlanningConfig    `yaml:"planning"`
+	MeshMapper  MeshMapperConfig  `yaml:"meshmapper"`
 
 	// RemoteWorker configures cmd/hopreach-shareapi's GPU broker — the
 	// bearer token a remote cmd/hopreach-gpuworker must present, and how
@@ -84,17 +85,9 @@ type MapConfig struct {
 	CenterLon float64 `yaml:"center_lon"`
 	Zoom      int     `yaml:"zoom"`
 
-	// ClusterMarkers groups nearby repeaters into one numbered marker when
-	// the page opens. Visitors can switch it either way.
-	ClusterMarkers bool `yaml:"cluster_markers"`
-
-	// CartoAPIKey unlocks CARTO's raster basemaps - the Dark base layer
-	// and its label/road overlays - which serve an "API KEY REQUIRED"
-	// watermark tile without one. Free from carto.com/basemaps/apikey.
-	// The CARTO_API_KEY environment variable overrides this at container
-	// startup, so docker-compose users never need a config.yaml just for
-	// the key. Empty falls back to anonymous (watermarked) tiles.
-	CartoAPIKey string `yaml:"carto_api_key"`
+	// Unused since the 3D map. Still read, so older config files load.
+	ClusterMarkers bool   `yaml:"cluster_markers"`
+	CartoAPIKey    string `yaml:"carto_api_key"`
 }
 
 // RegionConfig scopes which repeaters are included — both a geographic
@@ -359,6 +352,20 @@ type PlanningConfig struct {
 	AccessFile string `yaml:"access_file"`
 }
 
+// MeshMapperConfig adds a layer of measured coverage from MeshMapper
+// (internal/meshmapper). Off without a key.
+type MeshMapperConfig struct {
+	// APIKey is a region's integration key. The MESHMAPPER_API_KEY environment
+	// variable overrides it. It never reaches the browser.
+	APIKey string `yaml:"api_key"`
+	// URL is the coverage API, for a proxy or a test. Empty means MeshMapper's.
+	URL string `yaml:"url"`
+	// RefreshMinutes is how often to fetch, at least 15.
+	RefreshMinutes float64 `yaml:"refresh_minutes"`
+	// MaxPerDay stops the fetching for the day. Most keys allow 100.
+	MaxPerDay int `yaml:"max_per_day"`
+}
+
 // RemoteWorkerConfig is cmd/hopreach-shareapi's GPU-broker-side
 // configuration — see GPURemoteConfig for the client (cmd/hopreach) side.
 type RemoteWorkerConfig struct {
@@ -395,12 +402,11 @@ func Default() Config {
 			CenterLat: 56.8,
 			CenterLon: -4.2,
 			Zoom:      6,
-
-			ClusterMarkers: true,
 		},
 		Region: RegionConfig{
 			RequiredScope: "",
 		},
+		MeshMapper: MeshMapperConfig{RefreshMinutes: 60, MaxPerDay: 60},
 		Beacon: BeaconConfig{
 			Enabled:               false,
 			RequestTimeoutSeconds: 30,
@@ -529,6 +535,10 @@ func Load(flagVal string) (Config, string, error) {
 	case cfg.CoreScope.ScopeInferenceRaw != nil:
 		cfg.CoreScope.ScopeObservation = *cfg.CoreScope.ScopeInferenceRaw
 		log.Printf("config: %s uses the deprecated corescope.scope_inference key — rename it to corescope.scope_observation (same shape); using it for now", path)
+	}
+
+	if v := os.Getenv("MESHMAPPER_API_KEY"); v != "" {
+		cfg.MeshMapper.APIKey = v
 	}
 
 	if err := cfg.Validate(); err != nil {

@@ -124,6 +124,7 @@
       if (n.source !== "real") tr.querySelector('[data-act="rename"]').onclick = () => renameNode(n.id);
       tr.querySelector('[data-act="remove"]').onclick = () => {
         removeNode(n.id);
+        openModal("sim-nodes-modal"); // clearing the old results closed it
         renderNodesModalTable();
       };
       tbody.appendChild(tr);

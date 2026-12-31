@@ -22,11 +22,13 @@ import { ancestor } from "acorn-walk";
 
 const require = createRequire(import.meta.url);
 
-// The three files that own extracted modules. Checking only simulator.js is
-// how map-responsive.js — wired from app.js — escaped every check here.
-const HOSTS = ["public/simulator.js", "public/planner.js", "public/app.js"];
+// The files that own extracted modules.
+const HOSTS = ["public/simulator.js", "public/planner.js"];
 const hostSrc = Object.fromEntries(HOSTS.map((f) => [f, readFileSync(f, "utf8")]));
-const allHostSrc = HOSTS.map((f) => hostSrc[f]).join("\n");
+// A module may be used by any other file, but not only by itself.
+const usedOutside = (file, name) =>
+  readdirSync("public").filter((f) => f.endsWith(".js") && `public/${f}` !== file)
+    .some((f) => new RegExp(`\\b${name}\\b`).test(readFileSync(`public/${f}`, "utf8")));
 
 // Every `window.X.init({...})` call in simulator.js, with what it passes and
 // what it destructures back.
@@ -107,13 +109,12 @@ function moduleContract(file) {
   return { globalName, needs, returns };
 }
 
-// Every extracted module, not just the simulator's. The planner and map ones
-// were outside this glob for a while, which is exactly how map-responsive.js
-// shipped a module-scope `.addTo(map)` that blanked the whole page.
+// Every extracted module, not just the simulator's. public/map/ is wired by
+// index.html's order instead, which simulator-boot.test.mjs covers.
 //
 // The *-state.js files are plain data with no init() handshake to check.
-const MODULE_PREFIXES = ["sim-", "plan-", "map-", "mesh-"];
-const STATE_FILES = new Set(["sim-state.js", "plan-state.js", "map-state.js"]);
+const MODULE_PREFIXES = ["sim-", "plan-", "mesh-"];
+const STATE_FILES = new Set(["sim-state.js", "plan-state.js"]);
 
 const moduleFiles = readdirSync("public")
   .filter((f) => f.endsWith(".js") && !STATE_FILES.has(f) &&
@@ -134,10 +135,10 @@ test("every extracted simulator module is actually wired up", () => {
     // called by name, with or without the window. prefix.
     const wired = returns.has("init")
       ? sites.has(globalName)
-      : new RegExp(`\\b${globalName}\\b`).test(allHostSrc);
+      : usedOutside(file, globalName);
     assert.ok(
       wired,
-      `${file}: no host file references window.${globalName} — the ` +
+      `${file}: nothing references window.${globalName} — the ` +
         `module is dead code, or the page still expects it on the old path`
     );
   }

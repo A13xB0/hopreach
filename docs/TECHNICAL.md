@@ -138,6 +138,11 @@ live client-side computation. Checking more than one region overlays
 their tiles together, so real per-region reach can be visually compared,
 not just which markers are in each.
 
+Each raster is saved twice: as large images (`coverage-*.png`) and as map
+squares under `data/squares/<name>-<time>/`, listed in `meta.json` as `squares`.
+The squares let a page fetch only what is on screen. Every run writes a new
+folder and the newest two are kept.
+
 ## How the coverage estimate works
 
 This is real per-path terrain analysis, not a density heuristic:
@@ -151,6 +156,9 @@ This is real per-path terrain analysis, not a density heuristic:
    Tiles at zoom 11 and 12 have a few false hills and holes, so any very steep step
    is checked against zoom 13 and corrected where the two disagree. Real
    cliffs are in both, and stay.
+   The browser reads these files, and the coverage images, with its own PNG
+   reader (`public/png.js`). Some browsers add noise to pixels read through a
+   canvas, and one step in the wrong colour is a false 256 m hill.
    The sea comes as seabed depth in most places and 0 in others, so anything
    below sea level is raised to 0. That includes land below sea level.
 2. **Per-repeater siting.** Each repeater's transmit height = its ground
@@ -499,7 +507,7 @@ field within each):
 |---|---|
 | `output_dir` | Where `repeaters.geojson`/`meta.json`/coverage tiles are written |
 | `site` | Frontend branding, active/degraded/silent status thresholds, scope-filter checkboxes |
-| `map` | Initial Leaflet view (center, zoom) |
+| `map` | Where the map starts before the data loads (center, zoom) |
 | `region` | [Region boundary](#region-not-just-scotland), required CoreScope scope |
 | `corescope` | Which CoreScope instance to query, request timeout, [real scope observation](#observing-real-scope-from-each-packets-transport-code) |
 | `terrain` | DEM zoom/cache/tile source |
@@ -596,7 +604,8 @@ internal/
   gpucompute/                GPU-accelerated margins via WebGPU/Vulkan (WGSL port of internal/propagation, verified against CPU before ever trusted)
   gpujob/                     wire-format types shared between the broker, the batch job's remote-dispatch path, and the remote worker
 public/
-  index.html, app.js, style.css, config.js   map, basemap switcher, legend, opacity control, progress bar
+  index.html, style*.css, config.js   the page, its styles and settings
+  map/                      the 3D map (MapLibre). start.js makes it, page.js loads the data and joins it up; hills, field and squares draw the ground, coverage and tests; gl-*.js give the planner and simulator the small part of Leaflet's API they use
   wasm-bridge.js, wasm_exec.js*, hopreach.wasm*   Go/WebAssembly runtime + the compiled module (*generated, not committed — see Local development)
   terrain.js, propagation.js   thin JS bindings over the WASM module, plus tile fetch/cache (browser fetch + canvas decode)
   planner.js, planner-worker.js   the planning UI (add-repeater, personal adjustments, line-of-sight, connect repeaters, cover an area, save/load/export/import/share, KML export, companion pin)
@@ -607,3 +616,13 @@ docker/
   gpuworker.Dockerfile, docker-compose.gpuworker.yml   separate build/deploy for the remote GPU worker (a different machine than the main stack)
 config.example.yaml   fully-documented config reference — copy to config.yaml
 ```
+
+## Measured coverage (MeshMapper)
+
+With `meshmapper.api_key` set, `hopreach-shareapi` keeps `data/measured.json`: MeshMapper's ~300 m squares for the key's
+region, each with what our own estimate says at its middle. The map offers it as "Measured on the ground".
+
+- It fetches on a timer, hourly by default. No visitor can cause a call. The count is saved before each call and survives
+  restarts, and fetching stops for the day at `max_per_day`. If a call fails, the last copy stays.
+- The estimate comes from the drawn rasters, so it is redone whenever a new map is drawn, without a call.
+- It doesn't feed the coverage calculation. Squares don't say which repeater was heard, so they can't prove a link.

@@ -336,16 +336,6 @@
   cursor: default;
 }
 
-.leaflet-tooltip.neighbor-tooltip-wrap {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-}
-.leaflet-tooltip.neighbor-tooltip-wrap::before {
-  display: none;
-}
-
 .neighbor-tooltip {
   background: var(--card-bg);
   color: var(--text);
@@ -358,6 +348,10 @@
 }
 .neighbor-tooltip-title { font-weight: 700; margin-bottom: 0.1rem; }
 .neighbor-tooltip-sub { color: var(--text-muted); font-size: 0.68rem; margin-bottom: 0.35rem; }
+.scope-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.scope-pills span { padding: 2px 9px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 32%, var(--card-bg)); font-size: 13px; font-weight: 600; }
+.neighbor-tooltip .scope-pills { gap: 3px; margin: 3px 0 5px; }
+.neighbor-tooltip .scope-pills span { padding: 1px 6px; font-size: 11px; }
 .neighbor-tooltip ul {
   list-style: none;
   margin: 0;

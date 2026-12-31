@@ -6,7 +6,7 @@
 // real repeaters) using the same terrain grid, since there's no observed
 // radio data for a site that doesn't exist yet — unlike real repeaters,
 // whose neighbours come from CoreScope's own reach data (see planner.js).
-importScripts("wasm_exec.js", "wasm-bridge.js", "terrain.js", "propagation.js", "meshsim-scenario.js", "meshsim-bridge.js");
+importScripts("wasm_exec.js", "wasm-bridge.js", "png.js", "terrain.js", "propagation.js", "meshsim-scenario.js", "meshsim-bridge.js");
 
 // The real (nightly, server-side) map searches out to the full link-budget
 // range (often ~100km) because it's computed once a day over the whole
@@ -125,17 +125,21 @@ async function handlePreview({ generation, sites, realRepeaters, config, imageWi
     const imageHeight = Math.max(1, Math.round(imageWidth * (heightKm / widthKm)));
 
     const margins = new Float32Array(imageWidth * imageHeight).fill(NaN);
+    // Which sites reach each pixel, one bit each (the first 32 sites).
+    const reach = new Uint32Array(imageWidth * imageHeight);
 
     for (let py = 0; py < imageHeight; py++) {
       const lat = north - ((py + 0.5) / imageHeight) * (north - south);
       for (let px = 0; px < imageWidth; px++) {
         const lon = west + ((px + 0.5) / imageWidth) * (east - west);
         let best = -Infinity;
-        for (const s of resolvedSites) {
+        for (let i = 0; i < resolvedSites.length; i++) {
+          const s = resolvedSites[i];
           const d = Propagation.haversineKm(lat, lon, s.lat, s.lon);
           if (d > rangeKm || d < 0.01) continue;
           const m = Propagation.pathMargin(grid, propagation, s.lat, s.lon, s.txHeightM, lat, lon, d);
           if (m > best) best = m;
+          if (m >= 0 && i < 32) reach[py * imageWidth + px] |= 1 << i;
         }
         if (best >= 0) margins[py * imageWidth + px] = best;
       }
@@ -153,11 +157,13 @@ async function handlePreview({ generation, sites, realRepeaters, config, imageWi
         imageHeight,
         marginGreenDb: propagation.marginGreenDb,
         margins: margins.buffer,
+        reach: reach.buffer,
+        siteIds: resolvedSites.map((s) => s.id),
         neighbors,
         failedTiles: grid.failedTiles,
         rangeCappedKm: rangeKm < budgetKm ? rangeKm : null, // searched less far than the link budget reaches
       },
-      [margins.buffer]
+      [margins.buffer, reach.buffer]
     );
   } catch (err) {
     self.postMessage({ generation, type: "error", message: err.message || String(err) });

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,7 +88,7 @@ func buildFeatures(nodes []meshsource.Node, sites []propagation.Site, calResults
 			"hash_size":       n.HashSize,
 			"elevation_m":     round1(sites[i].GroundM),
 			// Powers the map's client-side scope filter checkboxes
-			// (public/app.js) — not used for server-side filtering
+			// (public/map/filters.js) — not used for server-side filtering
 			// unless REQUIRED_SCOPE is also set.
 			"default_scope": n.DefaultScope,
 		}
@@ -148,11 +149,13 @@ func round1(f float64) float64 {
 }
 
 type coverageMeta struct {
-	Tiles        []coverage.Tile `json:"tiles"`
-	FrequencyMHz float64         `json:"frequency_mhz"`
-	MaxSearchKm  float64         `json:"max_search_range_km"`
-	DEMZoom      int             `json:"dem_zoom_level"`
-	Assumptions  coverageAssumps `json:"assumptions"`
+	Tiles []coverage.Tile `json:"tiles"`
+	// Squares is the same raster as map squares; absent in data written before them.
+	Squares      *coverage.Squares `json:"squares,omitempty"`
+	FrequencyMHz float64           `json:"frequency_mhz"`
+	MaxSearchKm  float64           `json:"max_search_range_km"`
+	DEMZoom      int               `json:"dem_zoom_level"`
+	Assumptions  coverageAssumps   `json:"assumptions"`
 	// GeneratedAt is when this specific tier last actually finished
 	// computing (RFC3339, UTC) — distinct from the top-level meta.json's
 	// own GeneratedAt, which reflects the whole run, not any one tier.
@@ -194,9 +197,21 @@ type coverageAssumps struct {
 	Note            string  `json:"note"`
 }
 
-func buildCoverageMeta(tiles []coverage.Tile, rangeKm float64, cfg appConfig, note string) coverageMeta {
+// writeRaster saves a raster both ways the map reads it: large images and map
+// squares.
+func writeRaster(outputDir, baseName string, img *imageResult) ([]coverage.Tile, *coverage.Squares, error) {
+	tiles, err := coverage.WriteTiles(outputDir, baseName, img.raster, img.bounds)
+	if err != nil {
+		return nil, nil, err
+	}
+	squares, err := coverage.WriteSquares(outputDir, baseName, strconv.FormatInt(time.Now().Unix(), 10), img.raster, img.bounds)
+	return tiles, squares, err
+}
+
+func buildCoverageMeta(tiles []coverage.Tile, squares *coverage.Squares, rangeKm float64, cfg appConfig, note string) coverageMeta {
 	return coverageMeta{
 		Tiles:        tiles,
+		Squares:      squares,
 		FrequencyMHz: cfg.propagation.FrequencyMHz,
 		MaxSearchKm:  rangeKm,
 		DEMZoom:      cfg.demZoom,

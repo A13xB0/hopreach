@@ -109,9 +109,9 @@
     return document.getElementById(id);
   }
 
-  // app.js owns the bottom-of-map stacking (it measures every docked
+  // map/sheet.js owns the bottom-of-map stacking (it measures every docked
   // element into CSS variables); showing/hiding the transport bar changes
-  // that stack, so nudge it. Guarded because the observer in app.js already
+  // that stack, so nudge it. Guarded because the observer there already
   // covers the normal case — this is just belt and braces for the frame the
   // class flips on.
   function syncBottomClearances() {

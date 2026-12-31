@@ -38,16 +38,6 @@ map:
   center_lat: 56.8
   center_lon: -4.2
   zoom: 6
-  # Group nearby repeaters into one numbered marker when the page opens.
-  # false shows every repeater. Visitors can switch it under "Map display".
-  cluster_markers: true
-
-  # CARTO's raster basemaps (the Dark base layer and its label/road
-  # overlays) require an API key; without one every tile carries an
-  # "API KEY REQUIRED" watermark. Get a free key (5M tiles/month) at
-  # https://carto.com/basemaps/apikey. The CARTO_API_KEY environment
-  # variable overrides this value - see docker-compose.yml.
-  # carto_api_key: ""
 
 region:
   # Cosmetic label shown in meta.json's "boundary" field. Empty (default)
@@ -308,6 +298,17 @@ planning:
   # A map of roads, tracks and buildings from tools/build-access.py, so it
   # suggests spots people can get to. Empty: it goes by the hills alone.
   access_file: ""
+
+meshmapper:
+  # Adds a "Measured on the ground" layer: what people driving round with
+  # MeshMapper heard, to set beside the estimate. Needs an integration key for
+  # your region (its admin panel, User Settings > API Access). The
+  # MESHMAPPER_API_KEY environment variable overrides it. Empty leaves it off.
+  api_key: ""
+  # At least 15. Hourly uses 24 of the usual 100 calls a day.
+  refresh_minutes: 60
+  # Stop for the day after this many calls.
+  max_per_day: 60
 
 remote_worker:
   # A real trust boundary, not a formality — the WebSocket endpoint a

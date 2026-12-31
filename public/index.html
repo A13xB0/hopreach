@@ -5,19 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="HopReach">
 <title>HopReach Coverage</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
-<!-- style.css was 2248 lines; it is now six, split at its own section
-     banners. LOAD ORDER IS LOAD-BEARING: the Leaflet overrides have to
-     follow Leaflet's own stylesheet, and the mobile block must stay last so
-     its phone layout still wins. Keep this order here and in analytics.html. -->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<!-- Keep this order: the phone layout overrides the sheets above it, and
+     map.css lays all of them out around the 3D map. -->
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="style-planner.css">
 <link rel="stylesheet" href="style-sim-panel.css">
 <link rel="stylesheet" href="style-simulator.css">
-<link rel="stylesheet" href="style-leaflet.css">
 <link rel="stylesheet" href="style-mobile.css">
+<link rel="stylesheet" href="map/map.css">
 <!-- The deployment's theme (site.theme_css in config.yaml, copied here at
      container start). LAST on purpose: it only redefines the tokens at the
      top of style.css, and has to win over every sheet above. -->
@@ -33,32 +29,60 @@
         <span class="subtitle" id="site-subtitle">MeshCore repeater map, refreshed daily</span>
       </div>
     </a>
-    <!-- The status words are wrapped so a phone header can drop to just
-         "●43 ●19 ●11" (dot + count) without losing them for screen
-         readers — see the .stat-word rule in style.css's mobile block. -->
-    <div id="stats">
-      <span class="stat"><span class="dot active"></span><span id="count-active">–</span> <span class="stat-word">active</span></span>
-      <span class="stat"><span class="dot degraded"></span><span id="count-degraded">–</span> <span class="stat-word">degraded</span></span>
-      <span class="stat"><span class="dot silent"></span><span id="count-silent">–</span> <span class="stat-word">silent</span></span>
-      <span class="stat" id="last-updated">Last updated: –</span>
+    <span id="updated" role="status"></span>
+    <button type="button" id="new-map" hidden>New map ready, load it</button>
+    <div class="views" id="views" role="group" aria-label="View" hidden>
+      <button type="button" data-v="reach" aria-pressed="true">Coverage</button>
+      <button type="button" data-v="found" aria-pressed="false">MeshMapper</button>
     </div>
   </header>
   <div id="error-banner"></div>
-  <div id="progress-banner" class="hidden">
-    <div id="progress-text">Computing coverage…</div>
-    <div class="progress-track"><div id="progress-fill"></div></div>
-  </div>
   <div id="map-wrap">
     <div id="map"></div>
+    <button type="button" id="three" aria-pressed="true">3D</button>
+    <output id="spot"></output>
+    <div class="info" id="info" hidden></div>
 
-    <!-- Below 700px this row stops being a floating button cluster and
-         becomes the full-width bottom tab bar (see style.css) — hence the
-         icon/label split, and the two label variants: a phone shows the
-         short one so four tabs fit a 360px screen without wrapping.
-         #map-options-toggle is phone-only (it opens the sheet that the
-         right-edge control stack gets folded into) and #map-declutter-toggle
-         is desktop-only (that sheet is what decluttering is *for* on a
-         phone, so the button has nothing left to do there). -->
+    <!-- Every map control. On a phone the Map button opens it. -->
+    <div class="stack" id="stack">
+      <section id="opt-reach">
+        <h3>Estimated coverage</h3>
+        <div class="ramp"></div>
+        <div class="ends"><span>Marginal</span><span>Strong</span></div>
+        <label>Opacity <input type="range" id="fade" min="10" max="100" value="100"></label>
+        <label>Detail <select id="tier"></select></label>
+        <details>
+          <summary>About this estimate</summary>
+          <p>Worked out from hills and distance. It knows nothing about trees or buildings.</p>
+        </details>
+      </section>
+      <section id="opt-found" hidden>
+        <h3>Measured by people</h3>
+        <div id="kinds"></div>
+        <label><input type="checkbox" id="under"> Coverage underneath</label>
+      </section>
+      <section hidden>
+        <h3>Region scopes <button type="button" id="clear" hidden>Clear</button></h3>
+        <div id="scopes"></div>
+      </section>
+      <section>
+        <h3>Repeaters</h3>
+        <div id="stat"></div>
+        <label><input type="checkbox" id="links"> Every link heard<span class="n" id="links-note" role="status"></span></label>
+      </section>
+      <section>
+        <h3>Map and hills</h3>
+        <label>Map <select id="base"></select></label>
+        <label>Hill height <input type="range" id="tall" min="1" max="4" step="0.2"></label>
+        <label><input type="checkbox" id="contours"> Contour lines</label>
+      </section>
+      <!-- The planner's and simulator's own map controls are added here. -->
+      <div id="shelf"></div>
+    </div>
+    <figure id="sky" hidden></figure>
+
+    <!-- On a phone this row is the tab bar along the bottom, with the short
+         labels, and Map takes Declutter's place. -->
     <div id="map-tools">
       <button id="plan-toggle" title="Planning tools"><span class="tool-icon" aria-hidden="true">✎</span><span class="tool-label">Plan</span><span class="tool-label-short">Plan</span></button>
       <button id="sim-toggle" title="LoRa flood simulator"><span class="tool-icon" aria-hidden="true">📡</span><span class="tool-label">Simulate</span><span class="tool-label-short">Sim</span><span class="alpha-badge">ALPHA</span></button>
@@ -67,21 +91,6 @@
       <button id="map-declutter-toggle" title="Collapse (or restore) every map control at once"><span class="tool-icon" aria-hidden="true">🧹</span><span class="tool-label">Declutter</span><span class="tool-label-short">Tidy</span></button>
     </div>
 
-    <!-- Phone-only home for the controls that live stacked down the map's
-         right edge on desktop (basemap picker, Map display, Neighbours
-         observed, Map detail, region scope filter, coverage legend). They
-         are MOVED here rather than duplicated — see app.js's
-         syncMapOptionsSheet — so there's exactly one of each control with
-         its existing listeners intact, and they move back to the map on
-         return to a desktop width. -->
-    <div id="map-options-sheet" class="mobile-sheet hidden" role="dialog" aria-label="Map options">
-      <div class="mobile-sheet-grab" aria-hidden="true"></div>
-      <div class="mobile-sheet-head">
-        <span class="mobile-sheet-title">Map options</span>
-        <button id="map-options-close" class="mobile-sheet-close" aria-label="Close map options">✕</button>
-      </div>
-      <div class="mobile-sheet-body" id="map-options-body"></div>
-    </div>
     <!-- Shared replay transport: one bar drives both the simulated flood and
          the real-packet replay (see setTransportSource), docked along the
          bottom of the map so you can scrub and watch at the same time. -->
@@ -109,52 +118,43 @@
     </div>
     <div id="plan-panel" class="hidden">
       <!-- Only rendered as a grabber below 700px, where the panel is a
-           bottom sheet rather than a right-edge sidebar (see app.js's
-           initBottomSheet, which drags/snaps/dismisses by it). -->
+           bottom sheet rather than a right-edge sidebar (map/sheet.js drags
+           it). -->
       <div class="panel-grab" aria-hidden="true"></div>
       <div class="plan-panel-header">
         <span>Planning tools</span>
         <span class="panel-header-actions">
           <!-- Phone-only: shrinks the sheet to a title strip so the map is
                watchable, WITHOUT closing the panel (closing tears down
-               modes and layers — see the sheet's own comment in app.js). -->
+               modes and layers — see map/sheet.js). -->
           <button class="panel-minimise" aria-label="Minimise to watch the map" title="Minimise to watch the map">▾</button>
           <button id="plan-panel-close" aria-label="Close">×</button>
         </span>
       </div>
 
-      <div class="plan-row">
-        <select id="plan-select"></select>
-        <button id="plan-new" title="New plan">New</button>
-      </div>
-      <div class="plan-row" id="plan-name-row">
-        <input type="text" id="plan-name" placeholder="Plan name">
-        <button id="plan-save" title="Save">Save</button>
-        <button id="plan-delete" title="Delete this plan">Delete</button>
-      </div>
-      <!-- Share promoted above the file-interchange row (PLAN-05 in the
-           UX review): it's the one action a basic user actually wants —
-           "send this to a friend" — and used to carry equal visual weight
-           to three technical data-interchange actions right next to it.
-           IDs unchanged, so every existing click handler still targets the
-           same element; only the markup/styling around them moved. -->
-      <button id="plan-share" class="plan-full-width-btn plan-promoted-btn">🔗 Share link</button>
-      <div id="plan-share-result" class="hidden"></div>
-      <div class="plan-row plan-secondary-row">
-        <button id="plan-export">Export .json</button>
-        <button id="plan-import-btn">Import .json</button>
-        <button id="plan-export-kml" title="Export placemarks + coverage overlay for Google Earth">Export .kml</button>
-        <input type="file" id="plan-import-file" accept="application/json" class="hidden">
-      </div>
+      <details id="plan-saved">
+        <summary>Saved plans and sharing</summary>
+        <div class="plan-row">
+          <select id="plan-select"></select>
+          <button id="plan-new" title="New plan">New</button>
+        </div>
+        <div class="plan-row" id="plan-name-row">
+          <input type="text" id="plan-name" placeholder="Plan name">
+          <button id="plan-save" title="Save">Save</button>
+          <button id="plan-delete" title="Delete this plan">Delete</button>
+        </div>
+        <button id="plan-share" class="plan-full-width-btn plan-promoted-btn">Share link</button>
+        <div id="plan-share-result" class="hidden"></div>
+        <div class="plan-row plan-secondary-row">
+          <button id="plan-export">Export .json</button>
+          <button id="plan-import-btn">Import .json</button>
+          <button id="plan-export-kml" title="Export placemarks + coverage overlay for Google Earth">Export .kml</button>
+          <input type="file" id="plan-import-file" accept="application/json" class="hidden">
+        </div>
+      </details>
 
-      <!-- Coverage toggles moved in from the floating Leaflet layers
-           control (PLAN-01): a plan used to be saveable without ever
-           having shown its own predicted coverage, if that other card
-           happened to be collapsed. Wired to the SAME underlying layers
-           (map.addLayer/removeLayer) as the original control, which keeps
-           listening to those layers' own add/remove events — so the two
-           checkboxes for the same layer can never drift out of sync,
-           whichever one was clicked. -->
+      <!-- The same coverage the map draws, so this tick and what's on the
+           map can't disagree. -->
       <div class="plan-section-title">Show on map</div>
       <label class="plan-checkbox-row">
         <input type="checkbox" id="plan-toggle-coverage" checked>
@@ -888,27 +888,44 @@
   </div>
 </div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/maplibre-contour@0.2.0/dist/index.min.js"></script>
 <script src="config.js"></script>
 <script src="site-brand.js"></script>
-<script src="carto-tiles.js"></script>
 <script src="wasm_exec.js"></script>
 <script src="wasm-bridge.js"></script>
+<script src="png.js"></script>
 <script src="terrain.js"></script>
 <script src="propagation.js"></script>
+<script src="measured.js"></script>
+<script src="coverage-ramp.js"></script>
+<!-- The 3D map. start.js makes it, and the stand-in for Leaflet that the
+     planner and simulator below draw on. -->
+<script src="map/reach.js"></script>
+<script src="map/field.js"></script>
+<script src="map/beam.js"></script>
+<script src="map/air.js"></script>
+<script src="map/pins.js"></script>
+<script src="map/mapstyle.js"></script>
+<script src="map/hills.js"></script>
+<script src="map/scopes.js"></script>
+<script src="map/chance.js"></script>
+<script src="map/data.js"></script>
+<script src="map/bench.js"></script>
+<script src="map/placed.js"></script>
+<script src="map/popup.js"></script>
+<script src="map/gl-shapes.js"></script>
+<script src="map/gl-ink.js"></script>
+<script src="map/gl-marks.js"></script>
+<script src="map/gl-toolmap.js"></script>
+<script src="map/core.js"></script>
+<script src="map/tools.js"></script>
+<script src="map/start.js"></script>
+<!-- mesh-api.js is the only file that asks for mesh data. -->
 <script src="meshsim-scenario.js"></script>
 <script src="meshsim-bridge.js"></script>
-<!-- The single door to mesh observation data: every nodes/links/scopes/packets
-     fetch goes through it and the base path lives in one place, so switching
-     backend (CoreScope, Beacon, …) is a server config change. Loaded first —
-     app.js, planner.js and simulator.js all use it. -->
 <script src="mesh-api.js"></script>
-<!-- Frame parsing, SHA-256/HMAC and region decoding — pure byte arithmetic,
-     lifted out of simulator.js so node --test can reach it. -->
 <script src="mesh-frame.js"></script>
-<!-- The JS mirrors of internal/meshsim's config rules and topology
-     attributes, kept honest by tests/unit/sim-topology.test.mjs. -->
 <script src="sim-state.js"></script>
 <script src="sim-constants.js"></script>
 <script src="sim-topology.js"></script>
@@ -929,20 +946,28 @@
 <script src="sim-episode.js"></script>
 <script src="sim-realtime.js"></script>
 <script src="sim-replay.js"></script>
-<script src="map-state.js"></script>
-<script src="map-responsive.js"></script>
 <script src="plan-state.js"></script>
-<script src="plan-los.js"></script>
 <script src="plan-los.js"></script>
 <script src="plan-neighbors.js"></script>
 <script src="plan-kml.js"></script>
 <script src="plan-connect.js"></script>
 <script src="plan-area.js"></script>
-<script src="app.js"></script>
-<script src="coverage-ramp.js"></script>
 <script src="planner.js"></script>
 <script src="focus-view.js"></script>
 <script src="evidence.js"></script>
 <script src="simulator.js"></script>
+<!-- The page's controls, once everything they join is there. -->
+<script src="map/filters.js"></script>
+<script src="map/basemap.js"></script>
+<script src="map/squares.js"></script>
+<script src="map/found.js"></script>
+<script src="map/sideview.js"></script>
+<script src="map/progress.js"></script>
+<script src="map/sheet.js"></script>
+<script src="map/menu.js"></script>
+<script src="map/placed-ground.js"></script>
+<script src="map/placed-spots.js"></script>
+<script src="map/placed-card.js"></script>
+<script src="map/page.js"></script>
 </body>
 </html>

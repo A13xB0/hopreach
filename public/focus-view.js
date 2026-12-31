@@ -24,7 +24,7 @@
   // Just under the overlay pane, which also holds the repeater markers (SVG).
   map.createPane("focusCoverage").style.zIndex = 399;
 
-  const S = { pubkey: null, name: "", ll: null, worker: null, busy: false, failed: false, job: 0, overlay: null, bar: null, popupOpen: false };
+  const S = { pubkey: null, name: "", ll: null, worker: null, busy: false, failed: false, job: 0, overlay: null, bar: null };
 
   function buildBar(name) {
     const bar = L.DomUtil.create("div", "focus-bar", map.getContainer());
@@ -187,21 +187,13 @@
     map.getContainer().classList.remove("focus-active");
   }
 
-  // Esc ends the view only when nothing else wants it: not while typing, and
-  // not while a popup Leaflet will close (the map has focus). Simulator modals
-  // can't be open: Simulate ends the view.
+  // Esc ends the view, but not while typing. An open popup takes it first
+  // (map/tools.js). Simulator modals can't be open: Simulate ends the view.
   function escapeIsOurs(e) {
     if (!S.pubkey) return false;
-    if (S.popupOpen && map.getContainer().contains(document.activeElement)) return false;
     return !(e.target.closest && e.target.closest("input, textarea, select, [contenteditable]"));
   }
 
-  map.on("popupopen", () => {
-    S.popupOpen = true;
-  });
-  map.on("popupclose", () => {
-    S.popupOpen = false;
-  });
   map.on("simulatedeclutter", (e) => {
     if (e.on) stop();
   });
@@ -214,9 +206,7 @@
   map.on("repeatersrendered", () => {
     if (S.pubkey) compute();
   });
-  // Capture phase: Leaflet closes a popup on Esc before a bubbling listener
-  // could see that one was open.
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && escapeIsOurs(e)) stop();
-  }, true);
+  });
 })();

@@ -131,7 +131,7 @@ func sourceLabel(src meshsource.Source, cfg appConfig) string {
 // repeaterInScope reports whether n is a member of region scopeName, via
 // either its observed scope set (real, cryptographically confirmed
 // observations — see observeRepeaterScopes) or its own self-reported
-// default_scope — the same union public/app.js's repeaterScopesOf uses
+// default_scope — the same union public/map/data.js's scopesOf uses
 // client-side, so "which repeaters are in this scope" means the same thing
 // in the per-scope coverage this generates as it does in the map's own
 // scope-filter checkboxes and popups.
@@ -497,16 +497,19 @@ func run(cfg appConfig) (err error) {
 		if img == nil || img.raster == nil {
 			return nil
 		}
-		tiles, err := coverage.WriteTiles(cfg.outputDir, baseName, img.raster, img.bounds)
+		tiles, squares, err := writeRaster(cfg.outputDir, baseName, img)
 		if err != nil {
 			return err
 		}
-		cm := buildCoverageMeta(tiles, rangeKm, cfg, note)
+		cm := buildCoverageMeta(tiles, squares, rangeKm, cfg, note)
 		if m.Coverage == nil {
 			m.Coverage = &coverageOutputs{}
 		}
 		assign(&cm)
-		return writeMeta()
+		if err := writeMeta(); err != nil {
+			return err
+		}
+		return coverage.PruneSquares(cfg.outputDir, baseName)
 	}
 
 	// recordTier appends one tier's timing/backend/outcome to the analytics
@@ -625,13 +628,14 @@ func run(cfg appConfig) (err error) {
 					if lostGPU = keepOldMap("scope_coverage", tierStart, err); lostGPU {
 						break
 					}
-					tiles, err := coverage.WriteTiles(cfg.outputDir, "coverage-scope-"+scopeSlug(scopeName), scopeRaster, scopeBounds)
+					scopeBase := "coverage-scope-" + scopeSlug(scopeName)
+					tiles, squares, err := writeRaster(cfg.outputDir, scopeBase, &imageResult{raster: scopeRaster, bounds: scopeBounds})
 					if err != nil {
 						prog.Update("error", 0, 0, err.Error())
 						recordTier("scope_coverage", tierStart, err)
 						return fmt.Errorf("writing per-scope coverage tiles for %s: %w", scopeName, err)
 					}
-					cm := buildCoverageMeta(tiles, rangeKm, cfg, fmt.Sprintf("Standard-tier coverage computed using only repeaters observed in region %s (%d repeater(s)).", scopeName, len(scopeSites)))
+					cm := buildCoverageMeta(tiles, squares, rangeKm, cfg, fmt.Sprintf("Standard-tier coverage computed using only repeaters observed in region %s (%d repeater(s)).", scopeName, len(scopeSites)))
 					if m.ScopeCoverage == nil {
 						m.ScopeCoverage = map[string]*coverageMeta{}
 					}
@@ -640,6 +644,9 @@ func run(cfg appConfig) (err error) {
 						prog.Update("error", 0, 0, err.Error())
 						recordTier("scope_coverage", tierStart, err)
 						return fmt.Errorf("writing %s: %w", metaPath, err)
+					}
+					if err := coverage.PruneSquares(cfg.outputDir, scopeBase); err != nil {
+						log.Printf("coverage: old squares for %s not removed: %v", scopeName, err)
 					}
 				}
 				if !lostGPU {

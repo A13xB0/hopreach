@@ -71,7 +71,7 @@ header h1 {
 }
 
 /* site.logo and site.home_url (config.yaml). An <a> with no href is plain
-   text, and the logo stays hidden until app.js sets it, so a deployment
+   text, and the logo stays hidden until map/start.js sets it, so a deployment
    with neither looks exactly as before. */
 .site-brand {
   display: flex;
@@ -125,66 +125,9 @@ header .subtitle {
   inset: 0;
 }
 
-/* Both panels dock to the full right edge — shift Leaflet's own right-side
-   controls (basemap/layers up top, legend down below) left by whichever
-   panel's own width so they stay reachable instead of disappearing
-   underneath it. The simulator used to be a centered overlay covering the
-   whole map — reverted (see #sim-panel below): covering the map entirely
-   defeated the point of a spatial tool, worse than the cramped-sidebar
-   problem it was meant to fix. */
-#map-wrap.plan-open .leaflet-top.leaflet-right,
-#map-wrap.plan-open .leaflet-bottom.leaflet-right {
-  right: 320px;
-  transition: right 0.15s ease;
-}
-#map-wrap.sim-open .leaflet-top.leaflet-right,
-#map-wrap.sim-open .leaflet-bottom.leaflet-right {
-  right: 480px;
-  transition: right 0.15s ease;
-}
-@media (max-width: 500px) {
-  #map-wrap.plan-open .leaflet-top.leaflet-right,
-  #map-wrap.plan-open .leaflet-bottom.leaflet-right,
-  #map-wrap.sim-open .leaflet-top.leaflet-right,
-  #map-wrap.sim-open .leaflet-bottom.leaflet-right {
-    right: 90vw;
-  }
-}
-
-/* A phone-width panel used to dock right at up to 92vw, which put its
-   left edge ON TOP of the bottom-left #map-tools cluster — same z-index,
-   later in DOM order, so the panel won the overlap and taps that looked
-   like they hit the toolbar silently did whatever the panel had in that
-   same spot instead (confirmed by hit-testing the visible "Declutter"
-   button's own position and getting back a button from inside the panel).
-   That whole class of overlap is gone now rather than worked around: at
-   these widths the panels are bottom sheets and #map-tools is the
-   full-width tab bar beneath them, so the two stack instead of overlapping
-   and the nav stays reachable the entire time. See the MOBILE section at
-   the end of this file. */
-
-/* #map-tools (Plan / Simulate / Companion pin / Declutter) is absolutely
-   positioned in the bottom-left corner at z-index 1100 — above Leaflet's
-   own control corners — so anything Leaflet docks along the bottom edge
-   sits underneath the buttons unless it clears them. Lifting the corners
-   themselves rather than the individual controls means every bottom-docked
-   control is covered, however many of them there are and in whatever order
-   they were added (the simulator stacks two: the playback panel and the
-   "Map key"). app.js measures the real rendered row into
-   --map-tools-clearance so a button row that wraps to two lines on a
-   narrow viewport pushes the controls up by the right amount instead of a
-   hardcoded single-row guess; the value here is the single-row fallback
-   used before that first measurement lands. */
-#map-wrap { --map-tools-clearance: 3.25rem; --transport-clearance: 0px; }
-#map-wrap .leaflet-bottom.leaflet-left,
-#map-wrap .leaflet-bottom.leaflet-right {
-  bottom: var(--map-tools-clearance);
-}
-
 /* Shared replay transport (see setTransportSource): the bottom-most element
-   of the map's bottom stack, spanning the visible map width — it shifts
-   left with the docked panels exactly like the Leaflet control corners do,
-   so the scrubber never runs underneath the simulator panel. */
+   of the map's bottom stack, spanning the visible map width. It makes room
+   for the docked panels, so the scrubber never runs underneath the simulator panel. */
 .sim-transport {
   position: absolute;
   bottom: 0;
@@ -269,13 +212,6 @@ header .subtitle {
   border: 0;
 }
 
-.leaflet-popup-content-wrapper {
-  background: var(--card-bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-}
-.leaflet-popup-tip { background: var(--card-bg); }
-
 .popup-title {
   font-weight: 700;
   font-size: 1rem;
@@ -339,13 +275,6 @@ header .subtitle {
   cursor: pointer;
 }
 
-.popup-hint {
-  margin-top: 0.35rem;
-  font-size: 0.68rem;
-  font-style: italic;
-  color: var(--text-muted);
-  opacity: 0.8;
-}
 .popup-neighbors {
   margin-top: 0.5rem;
   padding-top: 0.4rem;
@@ -373,169 +302,6 @@ header .subtitle {
   align-items: center;
   gap: 0.35rem;
 }
-.popup-status {
-  display: inline-block;
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  margin-bottom: 0.4rem;
-}
-.popup-status.active { background: rgba(74,222,128,0.15); color: var(--status-active); }
-.popup-status.degraded { background: rgba(250,204,21,0.15); color: var(--status-degraded); }
-.popup-status.silent { background: rgba(100,116,139,0.2); color: var(--status-silent); }
-
-.legend {
-  background: var(--card-bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.6rem 0.75rem;
-  font-size: 0.75rem;
-  max-width: 220px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 40%, transparent);
-}
-.legend-title { font-weight: 600; margin-bottom: 0.4rem; }
-.legend-bar {
-  height: 10px;
-  border-radius: 5px;
-  background: linear-gradient(90deg, #f97316, #22c55e);
-  margin-bottom: 0.25rem;
-}
-.legend-labels {
-  display: flex;
-  justify-content: space-between;
-  color: var(--text-muted);
-  font-size: 0.68rem;
-}
-.legend-note {
-  margin-top: 0.4rem;
-  color: var(--text-muted);
-  font-size: 0.65rem;
-  line-height: 1.3;
-}
-
-.legend-opacity {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.45rem;
-  font-size: 0.68rem;
-  color: var(--text-muted);
-}
-.legend-opacity input[type="range"] {
-  flex: 1;
-  accent-color: var(--accent);
-}
-
-.scope-filter-control {
-  background: var(--card-bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 0.65rem;
-  margin-top: 0.5rem;
-  font-size: 0.75rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 40%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.scope-filter-control label {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  cursor: pointer;
-}
-.scope-filter-control input[type="checkbox"] {
-  accent-color: var(--accent);
-}
-
-.position-mode-control {
-  background: var(--card-bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 0.65rem;
-  margin-top: 0.5rem;
-  font-size: 0.75rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 40%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.position-mode-control select {
-  background: var(--card-bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.2rem 0.3rem;
-  font-size: 0.75rem;
-}
-
-.map-display-control {
-  background: var(--card-bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 0.65rem;
-  margin-top: 0.5rem;
-  font-size: 0.75rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 40%, transparent);
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.map-display-control label {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.map-display-control input[type="checkbox"] {
-  accent-color: var(--accent);
-}
-
-/* The boxes down the map's right edge share one minimum width, so their
-   left edges line up instead of stepping in and out with each box's own
-   content. 220px is the legend's own max-width and fits the widest of
-   them expanded (Map display). Scoped to .leaflet-right: on a phone these
-   same controls are moved into the Map options sheet, which lays them out
-   itself. */
-.leaflet-right .map-display-control,
-.leaflet-right .neighbor-window-control,
-.leaflet-right .position-mode-control,
-.leaflet-right .scope-filter-control,
-.leaflet-right .legend {
-  min-width: 220px;
-}
-
-/* Shared collapsible-header pattern — see app.js's window.HopReachMapControls. */
-.map-control-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.68rem;
-  color: var(--text-muted);
-  margin-bottom: 0.15rem;
-  cursor: pointer;
-  user-select: none;
-}
-.map-control-header:hover { color: var(--text); }
-.map-control-chevron { font-size: 0.6rem; flex-shrink: 0; }
-/* At its bare font-size-driven height this measured ~16px tall live — a
-   real miss target on a touchscreen, not a near-miss (the ~44px
-   guideline). Desktop density is fine as-is and stays untouched; this
-   only adds padding below the same narrow-viewport breakpoint used
-   elsewhere on this page. */
-@media (max-width: 700px) {
-  .map-control-header { padding: 0.65rem 0; margin-bottom: 0; min-height: 44px; }
-}
-.map-control-body.hidden { display: none; }
-
 .sim-playback-control {
   background: var(--card-bg);
   color: var(--text);
@@ -546,11 +312,6 @@ header .subtitle {
   font-size: 0.75rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 40%, transparent);
   width: 240px;
-  /* Clearance from #map-tools is handled once for the whole bottom-left
-     corner (see --map-tools-clearance above) rather than per-control — a
-     margin here only ever lifted whichever control happened to be last in
-     the corner, leaving the other one (the "Map key") sitting under the
-     buttons. */
 }
 /* A smaller sim-stat-strip for the map-docked corner — the modal's own
    full-size version (min-width: 4.5rem, larger padding) is comfortable in
@@ -642,24 +403,12 @@ header .subtitle {
   height: 0;
 }
 
-.leaflet-control-layers {
-  background: var(--card-bg) !important;
-  color: var(--text) !important;
-  border: 1px solid var(--border) !important;
-}
-
-/* Precision/Calibrated Precision coverage overlay: nearest-neighbour
-   scaling instead of the browser's default smooth (bilinear) upscaling,
-   so zooming in reveals the raster's real per-pixel detail as crisp
-   squares rather than blurring it into a soft gradient. */
 .coverage-crisp,
 .focus-coverage {
   image-rendering: pixelated;
   image-rendering: -moz-crisp-edges;
   image-rendering: crisp-edges;
 }
-.leaflet-control-layers-expanded { padding: 0.5rem 0.75rem !important; }
-
 #error-banner {
   display: none;
   background: var(--error-bg);

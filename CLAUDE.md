@@ -11,6 +11,7 @@ cmd/            hopreach (pipeline), hopreach-shareapi (share + mesh API + GPU b
 internal/       meshsource (backend interface) · corescope · beacon · sources (factory) · meshapi (HTTP translation)
                 meshsim (flood simulator engine) · compute · gpucompute · propagation · demgrid · coverage · geo
 public/         browser app: one module per responsibility, loaded in order by index.html
+public/map/     the 3D map (MapLibre). start.js runs before the planner and simulator, page.js last
 wasm/           propagation + demgrid compiled to WebAssembly
 tests/          Playwright e2e (needs a live container) · tests/unit (node --test, no browser)
 docs/           specs and plans

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { gotoReady } = require("./helpers");
+const { gotoReady, lookAtRepeaters, repeaterOnScreen } = require("./helpers");
 
 // None of this file's tests touch real repeater data (add-repeater/LOS are
 // client-only bookkeeping, companion pin is pure UI state) — see
@@ -26,10 +26,10 @@ test("plan panel opens, add-repeater places markers via map clicks, closes", asy
   // so no wait for terrain/network is needed before asserting the count.
   // The offset has to clear the first marker's own icon footprint: a
   // second click landing on top of it hits the marker (which stops
-  // propagation to the map's own click handler in Leaflet), not empty map,
+  // propagation to the map's own click handler), not empty map,
   // and addRepeaterAt never fires for it.
   await map.click({ position: { x: box.width / 2, y: box.height / 2 } });
-  await map.click({ position: { x: box.width / 2 + 100, y: box.height / 2 + 100 } });
+  await map.click({ position: { x: box.width / 2 - 100, y: box.height / 2 + 100 } });
 
   await expect(page.locator("#plan-repeater-list .plan-list-item")).toHaveCount(2);
 
@@ -46,7 +46,7 @@ test("LOS mode builds a hop chain from map clicks", async ({ page }) => {
   const box = await map.boundingBox();
   if (!box) throw new Error("map has no bounding box");
   await map.click({ position: { x: box.width / 2, y: box.height / 2 } });
-  await map.click({ position: { x: box.width / 2 + 100, y: box.height / 2 + 100 } });
+  await map.click({ position: { x: box.width / 2 - 100, y: box.height / 2 + 100 } });
 
   await expect(page.locator("#plan-los-list .plan-list-item")).toHaveCount(2);
 
@@ -79,45 +79,15 @@ test("companion pin toggles on and off", async ({ page }) => {
 // fails on an instance with too few repeaters to bridge.
 test("connect repeaters reports a simulated verdict for the route it found", async ({ page }) => {
   test.slow();
-
-  await page.waitForFunction(() => document.querySelectorAll(".leaflet-marker-icon").length > 3, null, { timeout: 120_000 });
-  // Un-cluster so individual repeaters are clickable rather than bubbles.
-  await page.evaluate(() => {
-    const cb = document.querySelector("#disable-clustering-toggle");
-    if (cb && !cb.checked) {
-      cb.checked = true;
-      cb.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  });
-  await expect.poll(() => page.locator("path.leaflet-interactive").count(), { timeout: 30_000 }).toBeGreaterThan(3);
-
+  test.skip(!(await lookAtRepeaters(page)), "no repeaters on this instance yet");
   await page.click("#plan-toggle");
   await page.click('.plan-mode-btn[data-mode="connect-repeaters"]');
 
-  const markerPoints = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll("path.leaflet-interactive")]
-        .map((m) => {
-          const r = m.getBoundingClientRect();
-          return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-        })
-        .filter((p) => p.x > 60 && p.x < 1000 && p.y > 120 && p.y < 850)
-    );
-
-  const first = await markerPoints();
-  test.skip(first.length < 2, "this instance has too few visible repeaters to connect two of them");
-  first.sort((a, b) => a.y - b.y);
-  const a = first[Math.floor(first.length / 2)];
+  const a = await repeaterOnScreen(page);
+  test.skip(!a, "no repeater on screen");
   await page.mouse.click(a.x, a.y);
   await expect(page.locator("#plan-connect-status")).toContainText("selected", { timeout: 30_000 });
-
-  // Re-query: selecting the first endpoint re-renders the markers, so the
-  // earlier coordinates can be stale. Pick the nearest other repeater —
-  // far-apart pairs frequently can't be bridged within the site cap at all.
-  const second = await markerPoints();
-  const b = second
-    .filter((p) => Math.hypot(p.x - a.x, p.y - a.y) > 60)
-    .sort((u, v) => Math.hypot(u.x - a.x, u.y - a.y) - Math.hypot(v.x - a.x, v.y - a.y))[0];
+  const b = await repeaterOnScreen(page, a);
   test.skip(!b, "no second repeater within a bridgeable distance on screen");
   await page.mouse.click(b.x, b.y);
 
@@ -167,5 +137,6 @@ test("a shared plan opens on its sites, with its links at their own mast heights
   await expect(page.locator("#plan-los-section")).toContainText("St Fillans");
   await expect(page.locator("#plan-los-section")).toContainText("Torlum");
   // Zoomed to the plan: both ends on screen, and far enough apart to tell.
-  await expect(page.locator(".leaflet-marker-icon:visible").first()).toBeInViewport();
+  const onMap = await page.evaluate(({ lat, lon }) => window.HopPage.H.map.getBounds().contains([lon, lat]), site);
+  expect(onMap).toBe(true);
 });
