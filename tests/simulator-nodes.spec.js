@@ -204,8 +204,9 @@ test("packet inspector: message details and clicking a repeater after a run both
 
   // Once a report exists, clicking a repeater marker on the map opens the
   // packet inspector for that node instead of the settings modal. The two
-  // are 550 m apart, so go close enough to tell them apart.
-  await page.evaluate(() => window.HopPage.H.map.jumpTo({ center: [-4.6, 56.0025], zoom: 13 }));
+  // are 550 m apart, so go close enough to tell them apart, on the part of
+  // the map the simulator's panels leave clear.
+  await page.evaluate(() => window.HopPage.H.map.jumpTo({ center: [-4.574, 56.0025], zoom: 13 }));
   await clickUntilVisible(page.locator(".sim-marker-icon").first(), page.locator("#sim-packet-modal"));
   await expect(page.locator("#sim-packet-modal-title")).toContainText("Packets at");
   await expect(page.locator("#sim-nodes-modal")).toBeHidden();

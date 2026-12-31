@@ -199,3 +199,9 @@ test("on a phone the controls are behind the Map tab", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   await expect(page.locator("#stack")).toBeVisible();
 });
+
+test("says so when the map library doesn't download", async ({ page }) => {
+  await page.route("**/maplibre-gl.js", (r) => r.abort());
+  await page.goto("/");
+  await expect(page.locator("#error-banner")).toContainText("didn't download");
+});

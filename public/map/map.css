@@ -77,6 +77,7 @@ header { gap: 16px; flex-wrap: nowrap; }
 #app .maplibregl-ctrl-bottom-right { right: calc(var(--beside) + 240px); }
 #map-wrap:is(.plan-open, .sim-open) .maplibregl-ctrl-bottom-right { bottom: 50px; }
 #app.bare .maplibregl-ctrl-bottom-right { right: calc(var(--beside) - 10px); }
+#map-wrap.sim-open #shelf { order: -1; } /* the simulator's own controls first */
 /* Simulate's panel is wide: on a laptop only its own controls stay beside it. */
 @media (min-width: 801px) and (max-width: 1500px) {
   #map-wrap.sim-open .stack > section { display: none; }
