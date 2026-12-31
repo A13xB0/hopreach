@@ -480,6 +480,32 @@ header .subtitle {
 .measured-control p { margin: 0.4rem 0 0; color: var(--text-muted); font-size: 0.68rem; line-height: 1.35; }
 .leaflet-right .measured-control { width: 220px; box-sizing: border-box; }
 .measured-on .legend { display: none; }
+
+/* Clear of the zoom buttons on a desktop; along the bottom on a phone. */
+.measured-card {
+  position: absolute; top: 10px; left: 56px; z-index: 1000; width: 280px; box-sizing: border-box; max-height: calc(100% - 90px); overflow-y: auto;
+  background: var(--card-bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem 0.85rem; font-size: 0.78rem; cursor: default;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.measured-card-title { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; font-size: 0.92rem; padding-right: 1.5rem; }
+.measured-card-title i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.measured-card-sub { color: var(--text-muted); margin-top: 0.15rem; }
+.measured-card-close { position: absolute; top: 0.35rem; right: 0.35rem; width: 32px; height: 32px; border: 0; background: none; color: var(--text-muted); font-size: 1.2rem; cursor: pointer; }
+.measured-card-who { margin: 0.6rem 0; padding: 0.55rem 0; border: solid var(--border); border-width: 1px 0; }
+.measured-card-who h4 { margin: 0 0 0.25rem; font-size: 0.78rem; font-weight: 600; }
+.measured-card-who ol { list-style: none; margin: 0; padding: 0; }
+.measured-card-who li button {
+  display: flex; justify-content: space-between; gap: 0.75rem; width: 100%; padding: 0.3rem 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.measured-card-who li button:hover span:first-child { text-decoration: underline; }
+.measured-card-who li span:last-child { color: var(--text-muted); white-space: nowrap; }
+.measured-card-who p { margin: 0.3rem 0 0; color: var(--text-muted); font-size: 0.7rem; line-height: 1.4; }
+.leaflet-tooltip.measured-name { background: var(--card-bg); color: var(--text); border-color: var(--border); font-size: 0.7rem; padding: 0.15rem 0.4rem; }
+.leaflet-tooltip-top.measured-name::before { border-top-color: var(--card-bg); }
+@media (max-width: 700px) {
+  .measured-card { top: auto; left: 8px; right: 8px; bottom: 84px; width: auto; max-height: 45%; }
+  .measured-card-who li button { min-height: 40px; align-items: center; }
+}
 .measured-row { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.3rem; }
 .measured-row i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 
