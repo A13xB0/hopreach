@@ -232,3 +232,26 @@ func TestObservedScopesSingleRegion(t *testing.T) {
 		t.Errorf("ObservedScopes = %v, want [#sco]", got)
 	}
 }
+
+// Two real packets whose code fits two regions each. Both were once shown as
+// #yorkshire.
+func TestDecodePacketRegionLeavesCollisionsUnnamed(t *testing.T) {
+	for _, c := range []struct{ name, raw, also string }{
+		{"advert", "109569000081553472CFA23B9A50028BD4A9F8FE22A94E03DC1940407E1B0D91EF0B54A6B6A4754B20DD5A206B06E22413246E5926C9341548BBC1BEB6FE7E578852555C8566BF5F09059980227B06A4680B49D8DE31307D4C1C9FC7E04BE3C61348D68BCFA4BF2A110CC9C30991F04E6803286CDFFF4368616E676F2047617A", "#sco"},
+		{"request", "1c1bd0000082fefebca21fcc9ef483880372bff5421f4afc954de7079e2b9bb23f7c5f6ce9dd5310f52e4a32bf2f848fdb18b8ee1734a485c9b8d1eba412b1", "#ioi"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, only := range []string{"#yorkshire", c.also} {
+				if got, ok := decodePacketRegion(c.raw, candidateKeysFor(only, "#fif")); !ok || got != only {
+					t.Errorf("with only %s known = (%q, %v), want it named", only, got, ok)
+				}
+			}
+			// Map order is random, so try often enough to meet both.
+			for range 50 {
+				if got, ok := decodePacketRegion(c.raw, candidateKeysFor("#yorkshire", c.also)); ok {
+					t.Fatalf("named %q, want no name for a collision", got)
+				}
+			}
+		})
+	}
+}
