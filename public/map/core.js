@@ -32,7 +32,14 @@
     },
   };
 
+  // MapLibre 5 drops a cancelled tile's controller while the tile is still in
+  // its image queue, which then throws and stops loading. Keep it.
+  function keepCancelledTiles() {
+    maplibregl.RasterTileSource.prototype.abortTile = async (tile) => tile.abortController?.abort();
+  }
+
   function create(cfg) {
+    keepCancelledTiles();
     // prettier-ignore
     const H = {
       cfg, $, esc, plural, day, ago, keep, TIERS,
@@ -76,9 +83,10 @@
           '<a href="https://github.com/A13xB0/hopreach">HopReach</a> <span id="version-tag"></span>, <a href="analytics.html">Analytics</a>',
       }),
     );
-    map.once("idle", () => {
-      map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
-    });
+    // Shut until someone opens it; MapLibre starts with it open.
+    const credits = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+    credits?.classList.remove("maplibregl-compact-show");
+    credits?.removeAttribute("open");
 
     const ground = () => map.setTerrain(H.tilt ? { source: "ground", exaggeration: H.exag } : null);
     H.beam = root.HopBeam.create(map, () => (H.tilt ? H.exag : 0));
@@ -115,8 +123,17 @@
       field = H.field = fields.length === 1 ? fields[0] : root.HopScopes.together(fields);
       map.getSource("reach")?.setTiles([`reach://{z}/{x}/{y}?${Date.now()}`]);
     };
-    H.showReach = (on) => H.dress(() => map.setLayoutProperty("reach", "visibility", on ? "visible" : "none"));
-    H.reachShown = () => !!map.getLayer("reach") && map.getLayoutProperty("reach", "visibility") !== "none";
+    // Several things can hide the coverage; it shows when none of them does.
+    const hiddenBy = new Set(),
+      apply = () =>
+        map.getLayer("reach") && map.setLayoutProperty("reach", "visibility", hiddenBy.size ? "none" : "visible");
+    H.dress(apply);
+    H.hideReach = (why, on) => {
+      on ? hiddenBy.add(why) : hiddenBy.delete(why);
+      apply();
+    };
+    H.reachShown = () => !hiddenBy.size;
+    H.reachWanted = () => !hiddenBy.has("choice");
 
     H.repeaters = (list) => {
       H.shown = list;

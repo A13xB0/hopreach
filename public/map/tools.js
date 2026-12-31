@@ -20,9 +20,12 @@
       getPositionMode: () => H.tier,
       usesCalibratedPositions: (t) => t.startsWith("calibrated"),
       currentCoverageMeta: () => H.data?.meta.coverage[H.tier] || null,
-      applySimulateDeclutter: (on) => map.fire("simulatedeclutter", { on }),
-      setCoverageVisible: H.showReach,
-      isCoverageVisible: H.reachShown,
+      applySimulateDeclutter(on) {
+        map.fire("simulatedeclutter", { on });
+        H.hideReach("simulate", on);
+      },
+      setCoverageVisible: (on) => H.hideReach("choice", !on),
+      isCoverageVisible: H.reachWanted,
       repeaterLatLng: (key) => markers.get((key || "").toLowerCase())?.getLatLng() || null,
     };
     H.dress(() => map.dress());
@@ -46,9 +49,17 @@
     }
     const markerAt = (e) => markers.get(H.repeaterAt(e)?.key);
 
-    // A click goes to a repeater, a line or the bare map, depending on what
-    // the planner is waiting for.
+    // While something is being placed, a click is a spot on the ground even if
+    // a repeater's pin is over it.
+    const placing = () =>
+      ["add-repeater", "area-coverage"].includes(root.PlanState.mode) ||
+      root.SimState.placementMode !== "off" ||
+      $("companion-pin-toggle").classList.contains("active");
+
+    // Otherwise it goes to a repeater, a line or the bare map, depending on
+    // what the planner is waiting for.
     function click(e) {
+      if (placing()) return map.click(e);
       const m = markerAt(e),
         mode = root.PlanState.mode,
         pick = () => m.fire("click", { latlng: m.getLatLng(), originalEvent: e.originalEvent });
@@ -58,12 +69,24 @@
       map.click(e);
     }
 
+    // Esc closes an open popup before anything else hears of it.
+    addEventListener(
+      "keydown",
+      (e) => {
+        const typing = e.target.closest?.("input, textarea, select, [contenteditable]");
+        if (e.key !== "Escape" || typing || !gl.getContainer().querySelector(".tool-popup")) return;
+        map.closePopup();
+        e.stopPropagation();
+      },
+      true,
+    );
+
     let hot = null;
     gl.on("mousemove", (e) => {
       const m = markerAt(e) || null,
         over = map.move(e),
-        placing = root.PlanState.mode !== "off";
-      gl.getCanvas().style.cursor = m || over ? "pointer" : placing ? "crosshair" : "";
+        waiting = root.PlanState.mode !== "off";
+      gl.getCanvas().style.cursor = placing() ? "crosshair" : m || over ? "pointer" : waiting ? "crosshair" : "";
       if (m === hot) return;
       hot?.fire("mouseout");
       hot = m;

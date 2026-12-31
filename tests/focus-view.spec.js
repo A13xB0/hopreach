@@ -4,7 +4,7 @@ const { gotoReady } = require("./helpers");
 
 // Needs real repeater data and terrain tiles: skips when there are none.
 test.beforeEach(async ({ page }) => {
-  await gotoReady(page);
+  await gotoReady(page, "/", { flat: true });
 });
 
 // Opens the first repeater's popup; returns its name, or null with no repeaters.

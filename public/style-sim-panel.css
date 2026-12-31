@@ -336,16 +336,6 @@
   cursor: default;
 }
 
-.leaflet-tooltip.neighbor-tooltip-wrap {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-}
-.leaflet-tooltip.neighbor-tooltip-wrap::before {
-  display: none;
-}
-
 .neighbor-tooltip {
   background: var(--card-bg);
   color: var(--text);

@@ -52,6 +52,11 @@
       flip(picked, e.target.dataset.scope, e.target.checked);
       rescope();
     };
+    // A source that can't list every scope gets no filter: one missing from it
+    // would read as "no repeaters there".
+    root.MeshApi.supportsScopeCatalog().then((all) => {
+      $("scopes").closest("section").hidden = !all || !$("scopes").children.length;
+    });
     $("clear").onclick = () => {
       picked.clear();
       for (const box of $("scopes").querySelectorAll("input")) box.checked = false;

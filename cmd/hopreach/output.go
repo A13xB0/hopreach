@@ -88,7 +88,7 @@ func buildFeatures(nodes []meshsource.Node, sites []propagation.Site, calResults
 			"hash_size":       n.HashSize,
 			"elevation_m":     round1(sites[i].GroundM),
 			// Powers the map's client-side scope filter checkboxes
-			// (public/app.js) — not used for server-side filtering
+			// (public/map/filters.js) — not used for server-side filtering
 			// unless REQUIRED_SCOPE is also set.
 			"default_scope": n.DefaultScope,
 		}

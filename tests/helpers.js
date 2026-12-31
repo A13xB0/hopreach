@@ -11,7 +11,9 @@
 // for (add-repeater/LOS/companion-pin/"load planned repeaters" are all
 // client-only). Only basic.spec.js's dedicated "repeater stats populate"
 // test should wait on real data, with its own generous timeout.
-async function gotoReady(page, path = "/") {
+// `flat` leaves 3D off, which is much quicker to draw without a graphics card.
+async function gotoReady(page, path = "/", { flat = false } = {}) {
+  if (flat) await page.addInitScript(() => localStorage.setItem("hopreach.tilt", "off"));
   await page.goto(path);
   await page.waitForFunction(() => window.HopPage && window.HopPage.ready, null, { timeout: 60_000 });
   await page.evaluate(() => window.__hopreachWasmReadyPromise);
@@ -44,4 +46,11 @@ async function lookAtRepeaters(page, zoom = 9) {
   }, zoom);
 }
 
-module.exports = { gotoReady, lookAtRepeaters, repeaterOnScreen };
+// Picks a saved plan, which sits behind "Saved plans and sharing".
+async function openPlan(page, id) {
+  const saved = page.locator("#plan-saved");
+  if (!(await saved.evaluate((el) => el.open))) await saved.locator("summary").click();
+  await page.selectOption("#plan-select", id);
+}
+
+module.exports = { gotoReady, openPlan, lookAtRepeaters, repeaterOnScreen };

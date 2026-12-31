@@ -95,43 +95,31 @@ Open `http://localhost:8080`. No GPU required, no API keys, no accounts.
 ---
 
 
-### CARTO basemap API key
+### Where the map comes from
 
-The default Dark basemap (and its label/road overlays) comes from CARTO,
-whose raster tiles now require an API key - without one, every tile is
-served with an "API KEY REQUIRED" watermark. The other basemaps (OSM
-Streets, Esri Satellite, OpenTopoMap Terrain) need no key.
-
-1. Get a free key at <https://carto.com/basemaps/apikey> - the free tier
-   covers 5,000,000 tile requests a month, counted across raster and
-   vector, which is far beyond what one deployment serves.
-2. Put it in a `.env` file next to `docker-compose.yml`:
-
-   ```
-   CARTO_API_KEY=your-key-here
-   ```
-
-   or set `map.carto_api_key` in your `config.yaml` - the environment
-   variable wins if both are set.
-3. `docker compose up -d` again. The key only ever rides CARTO tile URLs.
-
-Keep the CARTO and OpenStreetMap attribution visible on the map - that is
-the condition of the free tier, and HopReach shows it by default.
+The streets, place names and water are [OpenFreeMap](https://openfreemap.org)
+vector tiles, and the hills are Mapzen terrain tiles. Neither needs a key.
+Satellite, street and terrain maps can be picked instead. The page needs WebGL.
 
 ## What you can do with it
 
 ### See real coverage
 
-A nightly terrain-aware raster over your whole region, rendered as a
-heatmap you can fade in and out. Four versions are computed — reported vs.
+A nightly terrain-aware estimate over your whole region, draped over the hills
+in 3D. Tilt the map to see which slope a signal stops at, or turn 3D off for a
+flat map. Four versions are computed — reported vs.
 [calibrated](docs/TECHNICAL.md#position-calibration) positions, each at
 standard and high detail — and a dropdown switches between them live.
-Repeaters are colour-coded active / degraded / silent, and each one's popup
-lists the neighbours it's actually been heard by.
+Repeaters are pins, coloured active / degraded / silent. Hover over one to see
+the neighbours it has been heard by, as lines through the air.
 
 Filter the whole map down to a single region tag (`#edi`, `#fif`, …) —
 including a coverage overlay computed for **just that region's** repeaters,
 so you can see what one community's own infrastructure covers on its own.
+
+With a [MeshMapper](https://meshmapper.net) key, a second view shows where
+people have really tested a radio, and what came back. See
+[Measured coverage](docs/TECHNICAL.md#measured-coverage-meshmapper).
 
 ### Planning and what-if tools
 
@@ -143,10 +131,12 @@ anywhere, and it uses the same physics as the real map.
 - **Add a repeater** — click to drop a site and watch its predicted coverage
   appear in blue→purple, deliberately distinct from the real map's
   orange→green so proposed and existing never blur together. Drag it around
-  and the prediction follows.
+  and the prediction follows. A card says what it links to, how much new ground
+  it adds, which failed MeshMapper tests it would likely fix, and where nearby
+  would be better.
 - **Check line of sight** — click a chain of points and get each hop drawn
-  by margin: green clear, orange marginal, red blocked, with distances and
-  dB in the panel.
+  by margin: green clear, orange marginal, red blocked, with the hills seen
+  from the side. Drag a mast there to see how tall it needs to be.
 - **🔗 Connect two repeaters** — it works out the fewest *new* sites needed
   to bridge them, reusing existing infrastructure for free, and offers up to
   three route options to choose between.
@@ -210,7 +200,7 @@ on the live map behind them.
 
 <p align="center">
   <img src="docs/screenshot-mobile-map.png" alt="HopReach on a phone: full-bleed map with a bottom tab bar" width="30%">
-  <img src="docs/screenshot-mobile-options.png" alt="The Map options sheet, holding the basemap picker, filters and legend" width="30%">
+  <img src="docs/screenshot-mobile-options.png" alt="The Map tab, with coverage, scope and repeater controls" width="30%">
   <img src="docs/screenshot-mobile-sim.png" alt="The simulator as a bottom sheet with the map still visible above it" width="30%">
 </p>
 

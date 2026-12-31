@@ -174,7 +174,7 @@
   // currently-loaded real repeater's actual CoreScope-observed reach at
   // once, not just whichever one happens to be hovered. Off by default
   // (a busy region could mean dozens of parallel reach fetches) and
-  // available regardless of mode — see app.js's general map control that
+  // available regardless of mode — see the general map control that
   // drives this via window.HopReachPlanner.setShowAllRealNeighbors.
   
   async function renderAllRealNeighbors() {
@@ -268,8 +268,8 @@
 
   // A standalone map control (not inside the plan panel — hovering/clicking
   // real repeaters for their neighbours works regardless of whether the
-  // panel is open). Added at "topright" after app.js's basemap layers
-  // control, so Leaflet stacks it directly beneath that automatically.
+  // panel is open). It joins the shelf under
+  // the map's own controls.
   const neighborWindowControl = L.control({ position: "topright" });
 
 
@@ -314,7 +314,7 @@
 
     neighborWindowControl.addTo(map);
 
-    // Called by app.js each time the real repeater layer (re)loads.
+    // Called by map/tools.js each time the real repeater layer (re)loads.
     window.onRepeatersLoaded = function (geojson, layer) {
       clearPinnedLines(); // the old pin may reference a marker that no longer exists post-reload
       S.realRepeatersById = {};
@@ -340,10 +340,10 @@
           lon: useCalibrated ? f.properties.calibrated_lon : f.geometry.coordinates[0],
           // Every region this repeater is believed to be in (observed_scopes
           // union default_scope; falls back to the older inferred_scopes
-          // property for one release — see app.js's repeaterScopesOf) — lets
+          // property for one release — see map/data.js's scopesOf) — lets
           // other tools (the simulator's own region filter) reuse the same
           // "which scopes is this repeater in" logic as the main map's, see
-          // app.js's repeaterScopesOf.
+          // map/data.js's scopesOf.
           scopes: Array.from(
             new Set([...(f.properties.observed_scopes || f.properties.inferred_scopes || []), ...(f.properties.default_scope ? [f.properties.default_scope] : [])])
           ),
@@ -395,7 +395,7 @@
         });
         // Grabbing a repeater for adjustment (or selecting it as a Connect
         // endpoint) takes priority over its info popup. Both handlers fire
-        // in the same synchronous click dispatch (app.js's bindPopup
+        // in the same synchronous click dispatch (map/tools.js's bindPopup
         // registered first, opening the popup; this handler runs second and
         // closes it immediately) so it never actually paints.
         marker.on("click", (e) => {
@@ -415,8 +415,8 @@
 
     // Click behaviour lives here instead: rather than a second floating box,
     // the neighbours list is appended straight into the marker's own info
-    // popup (bound in app.js) once fetched, and connection lines are drawn
-    // while that popup stays open. One global handler (Leaflet fires
+    // popup (bound in map/tools.js) once fetched, and connection lines are drawn
+    // while that popup stays open. One global handler (the map fires
     // popupopen/popupclose on the map for any popup) rather than per-marker,
     // so it survives repeater data reloading without re-binding.
     map.on("popupopen", async (e) => {

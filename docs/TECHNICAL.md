@@ -507,7 +507,7 @@ field within each):
 |---|---|
 | `output_dir` | Where `repeaters.geojson`/`meta.json`/coverage tiles are written |
 | `site` | Frontend branding, active/degraded/silent status thresholds, scope-filter checkboxes |
-| `map` | Initial Leaflet view (center, zoom) |
+| `map` | Where the map starts before the data loads (center, zoom) |
 | `region` | [Region boundary](#region-not-just-scotland), required CoreScope scope |
 | `corescope` | Which CoreScope instance to query, request timeout, [real scope observation](#observing-real-scope-from-each-packets-transport-code) |
 | `terrain` | DEM zoom/cache/tile source |
@@ -604,7 +604,8 @@ internal/
   gpucompute/                GPU-accelerated margins via WebGPU/Vulkan (WGSL port of internal/propagation, verified against CPU before ever trusted)
   gpujob/                     wire-format types shared between the broker, the batch job's remote-dispatch path, and the remote worker
 public/
-  index.html, app.js, style.css, config.js   map, basemap switcher, legend, opacity control, progress bar
+  index.html, style*.css, config.js   the page, its styles and settings
+  map/                      the 3D map (MapLibre). start.js makes it, page.js loads the data and joins it up; hills, field and squares draw the ground, coverage and tests; gl-*.js give the planner and simulator the small part of Leaflet's API they use
   wasm-bridge.js, wasm_exec.js*, hopreach.wasm*   Go/WebAssembly runtime + the compiled module (*generated, not committed — see Local development)
   terrain.js, propagation.js   thin JS bindings over the WASM module, plus tile fetch/cache (browser fetch + canvas decode)
   planner.js, planner-worker.js   the planning UI (add-repeater, personal adjustments, line-of-sight, connect repeaters, cover an area, save/load/export/import/share, KML export, companion pin)

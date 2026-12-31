@@ -75,7 +75,12 @@ header { gap: 16px; flex-wrap: nowrap; }
 #map-wrap.sim-open { --beside: 490px; }
 .stack { right: var(--beside); }
 #app .maplibregl-ctrl-bottom-right { right: calc(var(--beside) + 240px); }
+#map-wrap:is(.plan-open, .sim-open) .maplibregl-ctrl-bottom-right { bottom: 50px; }
 #app.bare .maplibregl-ctrl-bottom-right { right: calc(var(--beside) - 10px); }
+/* Simulate's panel is wide: on a laptop only its own controls stay beside it. */
+@media (min-width: 801px) and (max-width: 1500px) {
+  #map-wrap.sim-open .stack > section { display: none; }
+}
 #map-wrap:has(.sim-transport:not(.hidden)) #map-tools { bottom: 62px; }
 #app.sky-on .stack { max-height: calc(100% - 330px); }
 #sky { position: absolute; left: 10px; right: 340px; bottom: 76px; z-index: 3; height: 230px; background: var(--card-bg); border: var(--box); border-radius: 8px; }

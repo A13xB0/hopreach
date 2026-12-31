@@ -100,7 +100,7 @@ Without a list, everything downstream switches off together:
 | `cmd/hopreach` | skips scope observation and per-region rasters, logs why |
 | `meta.json` | `capabilities.scope_catalog: false`, no `scope_coverage` |
 | `/mesh-api/api/source` | reports the capability |
-| `public/app.js` | the region filter control is never created |
+| `public/map/filters.js` | the region filter control stays hidden |
 
 The main coverage rasters, calibration, replay and everything else run
 normally. A backend that cannot answer completely says so, and the feature is

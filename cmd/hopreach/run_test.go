@@ -69,7 +69,7 @@ func TestRecordCrashedRunIfAny(t *testing.T) {
 }
 
 // TestRepeaterInScope covers the union repeaterInScope draws on — the same
-// one public/app.js's repeaterScopesOf uses client-side, so which repeaters
+// one public/map/data.js's scopesOf uses client-side, so which repeaters
 // count as "in scope #x" agrees between the per-scope coverage this drives
 // and the map's own filter checkboxes/popups.
 func TestRepeaterInScope(t *testing.T) {

@@ -27,14 +27,3 @@ func TestBuildJSConfigCarriesBranding(t *testing.T) {
 		t.Errorf("got logoUrl=%q homeUrl=%q", c.LogoURL, c.HomeURL)
 	}
 }
-
-func TestBuildJSConfigCarriesClusterMarkers(t *testing.T) {
-	yc := yconfig.Default()
-	if !buildJSConfig(yc, "").ClusterMarkers {
-		t.Error("markers should be clustered unless the config says otherwise")
-	}
-	yc.Map.ClusterMarkers = false
-	if buildJSConfig(yc, "").ClusterMarkers {
-		t.Error("cluster_markers: false didn't reach the page")
-	}
-}

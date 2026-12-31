@@ -61,7 +61,7 @@
         <div id="kinds"></div>
         <label><input type="checkbox" id="under"> Coverage underneath</label>
       </section>
-      <section>
+      <section hidden>
         <h3>Region scopes <button type="button" id="clear" hidden>Clear</button></h3>
         <div id="scopes"></div>
       </section>
@@ -153,14 +153,8 @@
         </div>
       </details>
 
-      <!-- Coverage toggles moved in from the floating Leaflet layers
-           control (PLAN-01): a plan used to be saveable without ever
-           having shown its own predicted coverage, if that other card
-           happened to be collapsed. Wired to the SAME underlying layers
-           (map.addLayer/removeLayer) as the original control, which keeps
-           listening to those layers' own add/remove events — so the two
-           checkboxes for the same layer can never drift out of sync,
-           whichever one was clicked. -->
+      <!-- The same coverage the map draws, so this tick and what's on the
+           map can't disagree. -->
       <div class="plan-section-title">Show on map</div>
       <label class="plan-checkbox-row">
         <input type="checkbox" id="plan-toggle-coverage" checked>
@@ -953,7 +947,6 @@
 <script src="sim-realtime.js"></script>
 <script src="sim-replay.js"></script>
 <script src="plan-state.js"></script>
-<script src="plan-los.js"></script>
 <script src="plan-los.js"></script>
 <script src="plan-neighbors.js"></script>
 <script src="plan-kml.js"></script>

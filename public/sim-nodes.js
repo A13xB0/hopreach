@@ -56,7 +56,7 @@
     setStatus("sim-status", `Loaded ${added} planned repeater${added === 1 ? "" : "s"}${added < plan.repeaters.length ? " (some already loaded)" : ""}.`);
   }
 
-  // Populated from CoreScope's own scope-stats (see app.js's
+  // Populated from CoreScope's own scope-stats (see map/filters.js's
   // initScopeFilterControl, same source) — lets "Load real repeaters"
   // pull in only the repeaters believed to be in one region, e.g. loading
   // just #fif's own repeaters to test settings for that region without

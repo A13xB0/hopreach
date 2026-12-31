@@ -64,6 +64,13 @@ test("picking a scope leaves only its repeaters, and Clear brings the rest back"
   await expect(boxes.last()).not.toBeChecked();
 });
 
+test("the scopes stay away when the source can't list them all", async ({ page }) => {
+  await page.route("**/mesh-api/api/source", (route) => route.fulfill({ json: { capabilities: { scope_catalog: false } } }));
+  await gotoReady(page);
+  await expect(page.locator("#stat input").first()).toBeVisible();
+  await expect(page.locator("#scopes")).toBeHidden();
+});
+
 test("a scope with its own coverage swaps it in for the whole map's", async ({ page }) => {
   await gotoReady(page);
   const name = await page.evaluate(() => Object.keys(window.HopPage.H.data.meta.scope_coverage)[0]);

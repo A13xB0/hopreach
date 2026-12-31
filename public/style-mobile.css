@@ -46,8 +46,8 @@
 
   /* --- bottom stack ------------------------------------------------- */
   /* Bottom to top: tab bar (pinned to the very bottom), then the replay
-     transport, then any sheet, then Leaflet's own bottom controls. Each
-     layer clears the one below it using heights app.js measures live, so
+     transport, then any sheet. Each
+     layer clears the one below it using heights map/sheet.js measures live, so
      nothing here assumes a fixed row height. */
   #map-tools {
     left: 0;

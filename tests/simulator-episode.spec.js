@@ -19,7 +19,7 @@ useSeededPlan(test);
 
 test("the map's credits clear the row of tools", async ({ page }) => {
   await page.click("#sim-toggle");
-  const tools = await page.locator("#map-tools").boundingBox(), credits = await page.locator(".maplibregl-ctrl-attrib").boundingBox();
+  const tools = await page.locator("#map-tools button:visible").last().boundingBox(), credits = await page.locator(".maplibregl-ctrl-attrib").boundingBox();
   const apart = credits.x >= tools.x + tools.width || credits.y + credits.height <= tools.y;
   expect(apart, JSON.stringify({ tools, credits })).toBe(true);
 });

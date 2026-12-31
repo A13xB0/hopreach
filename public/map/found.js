@@ -28,7 +28,10 @@
 
     // One repeater shown on its own (focus-view.js) hides the rest.
     const alone = () => H.map.getContainer().classList.contains("focus-active"),
-      reach = () => H.showReach(!alone() && (view === "reach" || $("under").checked)),
+      reach = () => {
+        H.hideReach("one repeater", alone());
+        H.hideReach("tests", view === "found" && !$("under").checked);
+      },
       close = () => ($("info").hidden = true);
     function show(v) {
       view = v;

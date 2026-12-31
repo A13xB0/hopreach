@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { gotoReady } = require("./helpers");
+const { gotoReady, openPlan } = require("./helpers");
 const {
   TEST_PLAN,
   UNORDERED_PLAN,
@@ -27,10 +27,10 @@ test("repeater names appear alphabetically in the message-sender dropdown and re
     plans[plan.id] = plan;
     localStorage.setItem("hopreach.plans", JSON.stringify(plans));
   }, UNORDERED_PLAN);
-  await gotoReady(page);
+  await gotoReady(page, "/", { flat: true });
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", UNORDERED_PLAN.id);
+  await openPlan(page, UNORDERED_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -47,7 +47,7 @@ test("repeater names appear alphabetically in the message-sender dropdown and re
 
 test("editing an existing message sender updates it in place instead of adding a new one", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -79,7 +79,7 @@ test("editing an existing message sender updates it in place instead of adding a
 // badge.
 test("message sender hash size defaults to 3 bytes and round-trips through edit", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -107,7 +107,7 @@ test("message sender hash size defaults to 3 bytes and round-trips through edit"
 // overridable afterward; this only checks the seeded starting value.
 test("selecting a sender seeds the hash-size field from that repeater's own configured hash size", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -132,7 +132,7 @@ test("selecting a sender seeds the hash-size field from that repeater's own conf
 
 test("sent messages list shows one row per message, selecting one highlights its path on the map", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -166,7 +166,7 @@ test("sent messages list shows one row per message, selecting one highlights its
 
 test("packet inspector: message details and clicking a repeater after a run both show per-hop breakdowns", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -203,11 +203,9 @@ test("packet inspector: message details and clicking a repeater after a run both
   await expect(page.locator("#sim-modal-backdrop")).toBeHidden();
 
   // Once a report exists, clicking a repeater marker on the map opens the
-  // packet inspector for that node instead of the settings modal. With
-  // only two closely-spaced test repeaters, both can end up tucked behind
-  // the bottom-right playback control at this viewport size — pan the map
-  // so the markers land somewhere clear of it before clicking.
-  await page.evaluate(() => window.__hopreachSimulatorDebug.panBy(300, 300));
+  // packet inspector for that node instead of the settings modal. The two
+  // are 550 m apart, so go close enough to tell them apart.
+  await page.evaluate(() => window.HopPage.H.map.jumpTo({ center: [-4.6, 56.0025], zoom: 13 }));
   await clickUntilVisible(page.locator(".sim-marker-icon").first(), page.locator("#sim-packet-modal"));
   await expect(page.locator("#sim-packet-modal-title")).toContainText("Packets at");
   await expect(page.locator("#sim-nodes-modal")).toBeHidden();
@@ -300,7 +298,7 @@ test("packet inspector: message details and clicking a repeater after a run both
 
 test("saved setups: save, reload without rebuilding links, and delete", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -352,7 +350,7 @@ test("saved setups: save, reload without rebuilding links, and delete", async ({
 
 test("saved setups: export downloads a self-contained .json, importing it restores the workspace", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -401,7 +399,7 @@ test("saved setups: export downloads a self-contained .json, importing it restor
 
 test("clear all removes loaded nodes and hides results", async ({ page }) => {
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");
@@ -480,7 +478,7 @@ test("runs a replay after a simulation and can skip to the final state", async (
   test.slow(); // link-building fetches real DEM tiles
 
   await page.click("#plan-toggle");
-  await page.selectOption("#plan-select", TEST_PLAN.id);
+  await openPlan(page, TEST_PLAN.id);
   await page.click("#plan-toggle");
 
   await page.click("#sim-toggle");

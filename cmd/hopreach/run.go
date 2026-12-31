@@ -131,7 +131,7 @@ func sourceLabel(src meshsource.Source, cfg appConfig) string {
 // repeaterInScope reports whether n is a member of region scopeName, via
 // either its observed scope set (real, cryptographically confirmed
 // observations — see observeRepeaterScopes) or its own self-reported
-// default_scope — the same union public/app.js's repeaterScopesOf uses
+// default_scope — the same union public/map/data.js's scopesOf uses
 // client-side, so "which repeaters are in this scope" means the same thing
 // in the per-scope coverage this generates as it does in the map's own
 // scope-filter checkboxes and popups.

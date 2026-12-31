@@ -10,7 +10,7 @@
 #map-tools {
   position: absolute;
   /* Sits above the replay transport bar when one is showing (see
-     --transport-clearance, measured in app.js) and drops back to the map's
+     --transport-clearance, measured in map/sheet.js) and drops back to the map's
      own bottom edge when there isn't one. */
   bottom: calc(0.75rem + var(--transport-clearance, 0px));
   left: 0.75rem;
@@ -23,20 +23,16 @@
      bug affecting every control on the page, not just this one. `right`
      caps the box at the viewport edge same as `left` already did, and
      flex-wrap lets a fourth button drop to a second row instead of
-     pushing the box past that cap. --map-tools-clearance (set in app.js)
-     already measures the row's real rendered height via ResizeObserver, so
-     a wrapped two-row layout pushes bottom-docked controls up correctly
-     without any change there. */
+     pushing the box past that cap. */
   right: 0.75rem;
   flex-wrap: wrap;
-  /* Leaflet's own control corners sit at z-index:1000, and the layers
-     control (top-right, expanded) can overlap the panel's top edge since
-     the panel spans the full right side — this must stay above that. */
   z-index: 1100;
   display: flex;
   gap: 0.5rem;
+  pointer-events: none; /* the gaps belong to the map */
 }
 #map-tools button {
+  pointer-events: auto;
   background: var(--accent);
   color: var(--on-accent);
   border: none;
