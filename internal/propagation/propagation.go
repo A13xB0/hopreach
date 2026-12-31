@@ -50,6 +50,13 @@ type Site struct {
 	Lat, Lon  float64
 	GroundM   float64
 	TxHeightM float64
+	GainDB    float64 // against the usual antenna, see WithGain
+}
+
+// WithGain is p for a repeater that does better or worse than usual.
+func (p Params) WithGain(db float64) Params {
+	p.TxAntennaGainDB += db
+	return p
 }
 
 // Bounds is a lat/lon bounding box.
@@ -145,10 +152,14 @@ func PathMargin(grid Grid, p Params, txLat, txLon, txHeightM, rxLat, rxLon, dist
 	return marginDB(p, distanceKm, maxV)
 }
 
-// pathSamples is how many steps a path is walked in: ~50m each, matching DEM
-// resolution at zoom 11, within limits.
+// ClearMargin is the signal to spare over distanceKm with nothing in the way,
+// the most PathMargin can give.
+func ClearMargin(p Params, distanceKm float64) float64 { return marginDB(p, distanceKm, math.Inf(-1)) }
+
+// pathSamples is how many steps a path is walked in: about 50 m each, up to
+// 30 km. With fewer, ridges were missed on long paths.
 func pathSamples(distanceKm float64) int {
-	return min(max(int(distanceKm/0.05), 8), 300)
+	return min(max(int(distanceKm/0.05), 8), 600)
 }
 
 // earthBulgeM is how far the earth's curve lifts the ground above a straight

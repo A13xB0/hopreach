@@ -69,7 +69,8 @@ func (s *searchArea) filler(ctx context.Context, p propagation.Params, gaps []ga
 	f := &filler{searchArea: s, gaps: gaps, fills: make([][]int32, len(s.spots))}
 	err := parallel(ctx, len(s.spots), func(i int) {
 		for j := range gaps {
-			if s.reaches(p, s.spots[i].Place, gaps[j].Place) {
+			g := gaps[j].Place
+			if s.reaches(s.around.at(p, g.Lat, g.Lon), s.spots[i].Place, g) {
 				f.fills[i] = append(f.fills[i], int32(j))
 			}
 		}

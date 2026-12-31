@@ -1,6 +1,9 @@
 package demgrid
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestNewFromElevSizeMismatch(t *testing.T) {
 	_, err := NewFromElev(11, 0, 0, 2, 2, make([]float32, 10))
@@ -63,4 +66,27 @@ func TestNewFromElevAt(t *testing.T) {
 	if g.At(89, 179) < 0 {
 		t.Errorf("expected a clamped, non-negative elevation far outside the grid")
 	}
+}
+
+// Tile heights belong to the middle of their pixels, whatever the zoom.
+func TestAtReadsTheMiddleOfAPixel(t *testing.T) {
+	elev := make([]float32, tileSize*tileSize)
+	for i := range elev {
+		elev[i] = float32(i % tileSize)
+	}
+	const zoom, tileX, tileY = 11, 1000, 600
+	g, err := NewFromElev(zoom, tileX, tileY, 1, 1, elev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	lon := (tileX+(40+0.5)/tileSize)/(1<<zoom)*360 - 180
+	if got := g.At(tileLat(tileY, zoom), lon); math.Abs(got-40) > 0.01 {
+		t.Errorf("the middle of pixel 40 reads %.3f", got)
+	}
+}
+
+func tileLat(tileY, zoom int) float64 {
+	n := math.Pi * (1 - 2*(float64(tileY)+0.5)/float64(int(1)<<zoom))
+	return math.Atan(math.Sinh(n)) * 180 / math.Pi
 }

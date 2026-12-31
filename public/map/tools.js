@@ -33,6 +33,11 @@
       },
       setCoverageVisible: (on) => H.hideReach("choice", !on),
       isCoverageVisible: H.reachWanted,
+      // The set-up worked out for a repeater, when that's what the map shows.
+      setupOf(key) {
+        const p = H.tier?.startsWith("calibrated") && markers.get((key || "").toLowerCase())?.feature.properties;
+        return p ? { fittedHeightM: p.calibrated_height_m, fittedGainDb: p.calibrated_gain_db } : {};
+      },
       repeaterLatLng: (key) => markers.get((key || "").toLowerCase())?.getLatLng() || null,
     };
     H.dress(() => map.dress());

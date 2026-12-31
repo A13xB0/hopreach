@@ -91,16 +91,16 @@ func marginsToImage(margins []float32, imageWidth, imageHeight int, p propagatio
 // called periodically with (rowsDone, totalRows). Uses engine's configured
 // backend (local GPU, remote GPU, or CPU).
 // The only error is compute.ErrNoGPU.
-func Raster(engine *compute.Engine, grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth int, p propagation.Params, maxAlpha uint8, progress func(done, total int)) (*image.NRGBA, error) {
+func Raster(engine *compute.Engine, grid *demgrid.Grid, sites []propagation.Site, bounds propagation.Bounds, imageWidth int, p propagation.Params, around Ground, maxAlpha uint8, progress func(done, total int)) (*image.NRGBA, error) {
 	width, height := dimensions(bounds, imageWidth)
 	if width == 0 {
 		return nil, nil
 	}
-	rangeKm := propagation.LinkBudgetMaxRangeKm(p)
-	margins, err := engine.Margins(grid, sites, bounds, width, height, rangeKm, p, progress)
+	margins, err := strongest(engine, grid, sites, bounds, width, height, p, progress)
 	if err != nil {
 		return nil, err
 	}
+	around.takeFrom(margins, width, height, bounds)
 	return marginsToImage(margins, width, height, p, maxAlpha), nil
 }
 

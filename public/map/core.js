@@ -76,7 +76,10 @@
       new maplibregl.AttributionControl({
         compact: true,
         customAttribution:
-          '<a href="https://github.com/A13xB0/hopreach">HopReach</a> <span id="version-tag"></span>, <a href="analytics.html">Analytics</a>',
+          '<a href="https://github.com/A13xB0/hopreach">HopReach</a> <span id="version-tag"></span>, <a href="analytics.html">Analytics</a>' +
+          (cfg.propagation.clutterUrl
+            ? ', trees and buildings: <a href="https://esa-worldcover.org">© ESA WorldCover project 2021</a>, contains modified Copernicus Sentinel data (2021)'
+            : ""),
       }),
     );
     // Shut until someone opens it; MapLibre starts with it open.

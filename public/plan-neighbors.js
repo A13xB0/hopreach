@@ -338,6 +338,8 @@
           firstSeen: f.properties.first_seen || null,
           lat: useCalibrated ? f.properties.calibrated_lat : f.geometry.coordinates[1],
           lon: useCalibrated ? f.properties.calibrated_lon : f.geometry.coordinates[0],
+          fittedHeightM: (useCalibrated && f.properties.calibrated_height_m) || null,
+          fittedGainDb: (useCalibrated && f.properties.calibrated_gain_db) || 0,
           // Every region this repeater is believed to be in (observed_scopes
           // union default_scope; falls back to the older inferred_scopes
           // property for one release — see map/data.js's scopesOf) — lets

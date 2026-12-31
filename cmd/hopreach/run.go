@@ -15,7 +15,7 @@ import (
 
 	"hopreach/internal/analytics"
 	"hopreach/internal/buildinfo"
-	"hopreach/internal/calibration"
+	"hopreach/internal/clutter"
 	"hopreach/internal/compute"
 	yconfig "hopreach/internal/config"
 	"hopreach/internal/coverage"
@@ -24,6 +24,7 @@ import (
 	"hopreach/internal/meshsource"
 	"hopreach/internal/progress"
 	"hopreach/internal/propagation"
+	"hopreach/internal/siting"
 	"hopreach/internal/sources"
 	"hopreach/internal/sysinfo"
 )
@@ -322,6 +323,15 @@ func run(cfg appConfig) (err error) {
 		return err
 	}
 
+	around := coverage.Ground{Loss: cfg.listenerLoss}
+	if around.Map, err = clutter.Read(cfg.clutterFile); err != nil {
+		prog.Update("error", 0, 0, err.Error())
+		return err
+	}
+	if err := shareClutter(cfg.clutterFile, cfg.outputDir); err != nil {
+		return err
+	}
+
 	src, err := sources.FromConfig(cfg.source)
 	if err != nil {
 		return fmt.Errorf("selecting observation backend: %w", err)
@@ -377,7 +387,7 @@ func run(cfg appConfig) (err error) {
 
 	var sites []propagation.Site
 	var calibratedSites []propagation.Site
-	var calResults []calibration.Result
+	var setups []siting.Setup
 	var grid *demgrid.Grid
 	demBounds := demgrid.Bounds{South: bounds.South, North: bounds.North, West: bounds.West, East: bounds.East}
 
@@ -408,27 +418,20 @@ func run(cfg appConfig) (err error) {
 		// well before the first coverage tile exists, rather than everyone
 		// having to wait for the entire run just to see the repeater list.
 		prog.Update("fetching_reach_data", 0, 1, "Fetching observed reach data from CoreScope")
-		reachByPubkey := meshsource.FetchAllReach(ctx, src, selected, cfg.calibration.ReachDays, func(done, total int) {
+		reachByPubkey := meshsource.FetchAllReach(ctx, src, selected, cfg.calibrationReachDays, func(done, total int) {
 			prog.Update("fetching_reach_data", done, total, fmt.Sprintf("Fetching reach data (%d/%d)", done, total))
 		})
-		calResults = make([]calibration.Result, len(selected))
+		prog.Update("fitting_repeaters", 0, 1, "Working out each repeater's height and antenna")
+		setups = workOutSetups(grid, cfg, around, selected, observedScopes, reachByPubkey)
 		calibratedSites = make([]propagation.Site, len(selected))
-		for i, n := range selected {
-			links := reachByPubkey[n.PublicKey]
-			cr := calibration.Position(grid, cfg.propagation, cfg.calibration, *n.Lat, *n.Lon, links)
-			calResults[i] = cr
-			calibratedSites[i] = propagation.Site{
-				Lat:       cr.Lat,
-				Lon:       cr.Lon,
-				GroundM:   cr.GroundM,
-				TxHeightM: cr.GroundM + cfg.propagation.AntennaHeightM,
-			}
+		for i, u := range setups {
+			calibratedSites[i] = siteOf(u, grid.At(u.Lat, u.Lon))
 		}
 	} else {
 		sites = make([]propagation.Site, len(selected))
 	}
 
-	features := buildFeatures(selected, sites, calResults, observedScopes, observedUnscopedCounts, scopesAvailable, cfg)
+	features := buildFeatures(selected, sites, setups, observedScopes, observedUnscopedCounts, scopesAvailable, cfg)
 	fc := featureCollection{Type: "FeatureCollection", Features: features}
 
 	counts := map[string]int{"active": 0, "degraded": 0, "silent": 0}
@@ -563,14 +566,14 @@ func run(cfg appConfig) (err error) {
 			tierStart := time.Now()
 			prog.Update("computing_coverage", 0, 1, "Computing terrain-aware coverage")
 			engine.SetGPUOnly(cfg.standardRequiresGPU)
-			raster, err := coverage.Raster(engine, grid, sites, bounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha,
+			raster, err := coverage.Raster(engine, grid, sites, bounds, cfg.coverageImageWidth, cfg.propagation, around, cfg.coverageMaxAlpha,
 				func(done, total int) {
 					prog.Update("computing_coverage", done, total, fmt.Sprintf("Computing coverage: row %d/%d", done, total))
 				})
 			if !keepOldMap("standard", tierStart, err) {
 				img := &imageResult{raster: raster, bounds: bounds}
 				if err := writeTier("coverage", img,
-					"Terrain-aware estimate: free-space path loss + single-knife-edge diffraction over real elevation data (earth curvature included). Does not model foliage or buildings, and assumes one dominant obstruction per path.",
+					"Terrain-aware estimate: free-space path loss + single-knife-edge diffraction over real elevation data (earth curvature included). Trees and buildings around the listener are allowed for as an average, and one dominant obstruction is assumed per path.",
 					func(cm *coverageMeta) { m.Coverage.Standard = cm }); err != nil {
 					prog.Update("error", 0, 0, err.Error())
 					recordTier("standard", tierStart, err)
@@ -624,7 +627,7 @@ func run(cfg appConfig) (err error) {
 					if !ok {
 						continue
 					}
-					scopeRaster, err := coverage.Raster(engine, grid, scopeSites, scopeBounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha, nil)
+					scopeRaster, err := coverage.Raster(engine, grid, scopeSites, scopeBounds, cfg.coverageImageWidth, cfg.propagation, around, cfg.coverageMaxAlpha, nil)
 					if lostGPU = keepOldMap("scope_coverage", tierStart, err); lostGPU {
 						break
 					}
@@ -669,14 +672,14 @@ func run(cfg appConfig) (err error) {
 			tierStart := time.Now()
 			prog.Update("computing_coverage_calibrated", 0, 1, "Computing coverage from calibrated positions")
 			engine.SetGPUOnly(cfg.calibratedRequiresGPU)
-			calibratedRaster, err := coverage.Raster(engine, grid, calibratedSites, bounds, cfg.coverageImageWidth, cfg.propagation, cfg.coverageMaxAlpha,
+			calibratedRaster, err := coverage.Raster(engine, grid, calibratedSites, bounds, cfg.coverageImageWidth, cfg.propagation, around, cfg.coverageMaxAlpha,
 				func(done, total int) {
 					prog.Update("computing_coverage_calibrated", done, total, fmt.Sprintf("Computing calibrated coverage: row %d/%d", done, total))
 				})
 			if !keepOldMap("calibrated", tierStart, err) {
 				calibratedImg := &imageResult{raster: calibratedRaster, bounds: bounds}
 				if err := writeTier("coverage-calibrated", calibratedImg,
-					"As above, but positions are nudged (within a bounded radius) toward wherever the terrain model best explains each repeater's actually-observed reach data. See each repeater's calibration_offset_m/calibration_score_before/calibration_score_after properties.",
+					"As above, but each repeater's height, antenna and, if need be, position are worked out from what it does and doesn't hear and from people's tests nearby. See each repeater's calibrated_* properties.",
 					func(cm *coverageMeta) { m.Coverage.Calibrated = cm }); err != nil {
 					prog.Update("error", 0, 0, err.Error())
 					recordTier("calibrated", tierStart, err)
@@ -719,32 +722,25 @@ func run(cfg appConfig) (err error) {
 
 		if precisionAllowed || calibratedPrecisionAllowed {
 			prog.Update("loading_precision_terrain", 0, 1, "Reading ground heights at repeater sites")
-			groundAt := func(lat, lon float64) (float64, error) {
-				return demgrid.HeightAt(lat, lon, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient)
+			// The coarser height will do where the detailed one can't be had.
+			groundAt := func(s propagation.Site) float64 {
+				h, err := demgrid.HeightAt(s.Lat, s.Lon, cfg.coveragePrecisionDemZoom, cfg.demCacheDir, cfg.demTileURLBase, httpClient)
+				if err != nil {
+					log.Printf("coverage: detailed height at %.5f, %.5f: %v", s.Lat, s.Lon, err)
+					return s.GroundM
+				}
+				return h
 			}
 
 			detail := coverage.Detail{
 				Width: cfg.coveragePrecisionWidth, Supersample: cfg.coveragePrecisionSupersample, Zoom: cfg.coveragePrecisionDemZoom,
 				CacheDir: cfg.demCacheDir, TileURLBase: cfg.demTileURLBase, Client: httpClient,
-				Propagation: cfg.propagation, MaxAlpha: cfg.coverageMaxAlpha,
+				Propagation: cfg.propagation, Around: around, MaxAlpha: cfg.coverageMaxAlpha,
 			}
 
 			if precisionAllowed {
 				tierStart := time.Now()
-				precisionSites := make([]propagation.Site, len(selected))
-				for i, n := range selected {
-					groundM, err := groundAt(*n.Lat, *n.Lon)
-					if err != nil {
-						prog.Update("error", 0, 0, err.Error())
-						return err
-					}
-					precisionSites[i] = propagation.Site{
-						Lat:       *n.Lat,
-						Lon:       *n.Lon,
-						GroundM:   groundM,
-						TxHeightM: groundM + cfg.propagation.AntennaHeightM,
-					}
-				}
+				precisionSites := onGround(sites, groundAt)
 				prog.Update("computing_coverage_precision", 0, 1, "Computing high-resolution coverage")
 				engine.SetGPUOnly(cfg.precisionRequiresGPU)
 				precisionRaster, drawn, err := coverage.RasterLayered(engine, bounds, precisionSites, detail,
@@ -771,20 +767,7 @@ func run(cfg appConfig) (err error) {
 
 			if calibratedPrecisionAllowed {
 				tierStart := time.Now()
-				precisionCalibratedSites := make([]propagation.Site, len(selected))
-				for i := range selected {
-					groundM, err := groundAt(calibratedSites[i].Lat, calibratedSites[i].Lon)
-					if err != nil {
-						prog.Update("error", 0, 0, err.Error())
-						return err
-					}
-					precisionCalibratedSites[i] = propagation.Site{
-						Lat:       calibratedSites[i].Lat,
-						Lon:       calibratedSites[i].Lon,
-						GroundM:   groundM,
-						TxHeightM: groundM + cfg.propagation.AntennaHeightM,
-					}
-				}
+				precisionCalibratedSites := onGround(calibratedSites, groundAt)
 				prog.Update("computing_coverage_calibrated_precision", 0, 1, "Computing high-resolution coverage from calibrated positions")
 				engine.SetGPUOnly(cfg.calibratedPrecisionRequiresGPU)
 				calibratedPrecisionRaster, drawn, err := coverage.RasterLayered(engine, bounds, precisionCalibratedSites, detail,

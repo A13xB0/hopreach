@@ -260,7 +260,7 @@ func Verify(be *Backend) error {
 	}
 
 	// toleranceDB covers ordinary float32-vs-float64 rounding drift
-	// accumulated over the ~8-300 transcendental-function-heavy samples
+	// accumulated over the ~8-600 transcendental-function-heavy samples
 	// per pixel (measured in practice around 0.05-0.07dB) — this is not
 	// noise to chase out, it's the inherent cost of doing this computation
 	// in float32, and utterly imperceptible in a coverage heatmap.
@@ -308,7 +308,7 @@ const ElevChunkBudgetBytes = elevChunkBudgetBytes
 
 // targetPixelsPerDispatch bounds how much work a single dispatch does.
 // Without this, a large Precision-resolution raster (millions of pixels,
-// each looping over every site and up to 300 terrain samples) can run long
+// each looping over every site and up to 600 terrain samples) can run long
 // enough to trip the GPU driver's own hang-detection watchdog — observed
 // in practice as the whole process being aborted by a Rust panic crossing
 // the cgo boundary when a "device lost" event fires, which Go's recover()
@@ -332,7 +332,7 @@ const ElevChunkBudgetBytes = elevChunkBudgetBytes
 // process), raised back up for real throughput — 10k meant a 12000px-wide
 // Precision raster floored to one GPU round-trip per single row, paying
 // full submit/sync/readback overhead for almost no compute each time.
-const targetPixelsPerDispatch = 200_000
+const targetPixelsPerDispatch = 100_000
 
 // baselineSitesPerDispatch is the site count targetPixelsPerDispatch was
 // implicitly tuned against — see dispatchPixelBudget.
@@ -773,8 +773,8 @@ fn lat_to_tile_y(lat: f32) -> f32 {
 fn dem_at(lat: f32, lon: f32) -> f32 {
 	let xf = lon_to_tile_x(lon) - params.min_tile_x;
 	let yf = lat_to_tile_y(lat) - params.min_tile_y;
-	let px_f = xf * TILE_SIZE;
-	let py_f = yf * TILE_SIZE;
+	let px_f = xf * TILE_SIZE - 0.5;
+	let py_f = yf * TILE_SIZE - 0.5;
 
 	let px = clamp(px_f, 0.0, f32(params.grid_width - 1u));
 	let py = clamp(py_f, 0.0, f32(params.grid_height - 1u));
@@ -832,8 +832,8 @@ fn path_margin(tx_lat: f32, tx_lon: f32, tx_height_m: f32, rx_lat: f32, rx_lon: 
 	if (samples < 8) {
 		samples = 8;
 	}
-	if (samples > 300) {
-		samples = 300;
+	if (samples > 600) {
+		samples = 600;
 	}
 
 	var max_v: f32 = -3.0e38;

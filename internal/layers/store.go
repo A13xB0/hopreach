@@ -22,7 +22,7 @@ const (
 	suffix = ".layer"
 	// modelVersion is part of every layer's name. Change it whenever the same
 	// inputs would give different coverage, so old layers aren't reused.
-	modelVersion = 1
+	modelVersion = 2
 	blockRows    = 128 // rows compressed together, so part of a layer can be read
 	noCoverage   = math.MinInt16
 	perDB        = 100 // margins are kept to a hundredth of a dB

@@ -5,7 +5,7 @@
 # HopReach — technical reference
 
 The engineering detail behind HopReach: how the coverage estimate is
-actually computed, how positions are calibrated, the GPU compute paths, the
+actually computed, how each repeater's set-up is worked out, the GPU compute paths, the
 shared WebAssembly core, and the full configuration reference.
 
 For what the tool *does* and how to get it running, start with the
@@ -189,54 +189,59 @@ This is real per-path terrain analysis, not a density heuristic:
    `propagation.margin_green_db`). Points no repeater reaches with positive
    margin are left transparent.
 
+4. **The ground around the listener.** With `terrain.clutter_file` set, each point
+   loses up to `propagation.tree_loss_db` for woods and `built_loss_db` for
+   buildings, by how much of the ground within about 600 m they cover, plus
+   `listener_loss_db` everywhere. Links between repeaters don't: they already
+   work at lower margins than people on the ground need.
+   `tools/build-clutter.py` makes the file from ESA WorldCover, which has to be
+   credited; the map does it when the file is set.
+
+Paths are checked every 50 m up to 30 km, and at 600 points beyond that.
+
 **Caveats, stated plainly:** single-knife-edge diffraction (not full
-Bullington/multi-edge or a statistical model like Longley-Rice), no foliage
-or building modeling, and a flat assumed receiver height rather than the
+Bullington/multi-edge or a statistical model like Longley-Rice), trees and
+buildings only as an average around the listener, and a flat assumed receiver height rather than the
 receiving station's own local terrain. Treat this as a genuine first-order
 RF prediction grounded in real terrain — a strong planning aid — not a
 licensed link-survey replacement.
 
-## Position calibration
+## Working out each repeater's set-up
 
-A repeater's self-reported GPS position is sometimes off by tens to hundreds
-of metres, or just wrong — which throws off the terrain model's prediction
-for every path from that site. CoreScope's `/api/nodes/:pubkey/reach`
-endpoint reports real *observed* relay links between repeaters — ground
-truth, independent of the reported position — so the nightly job always
-uses it to find a better position for repeaters whose reported one doesn't
-line up with what's actually been heard:
+Nobody records how high a repeater is or how well its antenna does, and assuming
+the same for all of them is the model's biggest error. The nightly job works it
+out (`internal/siting`) from:
 
-1. For each repeater with at least `calibration.min_links` observed reach
-   links, **score** its reported position: for every observed link, if the
-   terrain model's predicted margin falls short of a "comfortable" signal
-   (`propagation.margin_green_db` — the same threshold the map's own
-   orange→green colouring uses), add a penalty proportional to that
-   shortfall, weighted by `log(1 + bottleneck)` (CoreScope's own
-   weaker-direction observation count — how confidently that link is real).
-   This is deliberately a *shortfall* penalty, not just "did it break" — a
-   position with excellent margin everywhere and one with only just-barely-
-   positive margin everywhere would score identically under a broken/not-
-   broken test, which let early versions of this search trade a repeater's
-   genuinely excellent siting (e.g. full 360° hilltop visibility) for a
-   merely-still-working one, as long as nothing actually crossed zero. An
-   unobserved-but-model-predicts-reachable pair is **never** penalized: mesh
-   traffic doesn't necessarily exercise every viable route within the
-   observation window, so absence of a recorded link is weak evidence at
-   best. Lower score = the model already explains what's been heard,
-   comfortably.
-2. For repeaters whose score exceeds `calibration.needs_score` (only those —
-   cheap, and doesn't touch positions that already fit), search a bounded
-   ring of candidate positions out to `calibration.max_offset_m` (default
-   300m) and adopt the best-scoring one, but only if it improves the score
-   by at least `calibration.min_improvement_pct` (default 20%) — avoids
-   jittering a repeater that's already a reasonable fit. Each repeater is
-   corrected independently in one pass (v1 doesn't chase circular refinement
-   between neighbours).
-3. Coverage is computed for reported positions (`coverage.png`) and
-   calibrated positions (`coverage-calibrated.png`) — the corrected
-   positions become a second, switchable dataset rather than silently
-   overriding what operators reported. See "Map detail" below for the other
-   two images generated alongside these.
+- **what each repeater hears**, from CoreScope's `/api/nodes/:pubkey/reach`;
+- **what it doesn't hear**: a busy repeater that shares a scope with another and
+  has never heard it. This counts for about a third as much as a link, since a
+  quiet pair isn't proof;
+- **people's tests nearby**, where there's a [MeshMapper](#measured-coverage-meshmapper)
+  key. Ones that only got through one way are left out.
+
+For each repeater it tries heights from 1 to 26 m and antennas from 14 dB worse
+to 10 dB better than usual, and keeps the pair that best explains all of that.
+Unusual values have to earn it: 3 m and a usual antenna are assumed until the
+evidence says otherwise. Every link is about both its ends, so it goes round all
+the repeaters four times.
+
+Position comes last. On the final round it also tries spots up to
+`calibration.max_offset_m` away, and moves the repeater only if one explains the
+evidence much better than any height or antenna did where it says it is. In
+Scotland that moved 1 of 582.
+
+A repeater with fewer than 3 links and 10 tests is left alone.
+
+**These are not measurements.** A height of 12 m means "it acts like one 12 m
+up": a clear hilltop, a better antenna or a wrong terrain height can look the
+same. The map uses them for the calibrated options, and the popup shows them.
+
+Checked on Scotland's 19,608 MeshMapper squares, fitting to four fifths of the
+country and scoring on the other fifth (31 December 2026): the chance of ranking
+a square that worked above one that failed went from 0.77 to 0.82, better in all
+five fifths. Neighbours alone hardly changed that figure (+0.001), though they
+make repeater-to-repeater links much more accurate (0.89 to 0.96). So where
+there are no tests, expect better links rather than better coverage.
 
 ## Map detail: four coverage images, one dropdown
 
@@ -391,7 +396,7 @@ carries on. Repeaters already drawn are kept for the next run.
 
 The Go program writes `data/progress.json` throughout the run (`stage`:
 `fetching_repeaters` → `loading_terrain` → `computing_coverage` →
-`fetching_reach_data` → `computing_coverage_calibrated` →
+`fetching_reach_data` → `fitting_repeaters` → `computing_coverage_calibrated` →
 `loading_precision_terrain` → `computing_coverage_precision` →
 `computing_coverage_calibrated_precision` → `done`), including which
 compute backend (`cpu` / `gpu` / `remote_gpu`) is serving the current
@@ -510,10 +515,10 @@ field within each):
 | `map` | Where the map starts before the data loads (center, zoom) |
 | `region` | [Region boundary](#region-not-just-scotland), required CoreScope scope |
 | `corescope` | Which CoreScope instance to query, request timeout, [real scope observation](#observing-real-scope-from-each-packets-transport-code) |
-| `terrain` | DEM zoom/cache/tile source |
+| `terrain` | DEM zoom/cache/tile source, map of trees and buildings |
 | `propagation` | Link-budget/RF model inputs — see [How the coverage estimate works](#how-the-coverage-estimate-works) |
 | `coverage` | Raster resolution, [per-tier GPU gating](#remote-gpu-worker), recompute interval |
-| `calibration` | [Position calibration](#position-calibration) thresholds/search bounds |
+| `calibration` | How far a repeater may be moved and how many days of links to use: see [Working out each repeater's set-up](#working-out-each-repeaters-set-up) |
 | `gpu` | Local GPU mode, remote broker address — see [GPU-accelerated coverage compute](#gpu-accelerated-coverage-compute-optional) |
 | `schedule` | Cron expression for the daily refresh |
 | `share` | Shared-plan store/TTL/listen address |
@@ -596,7 +601,8 @@ internal/
   geo/                  point-in-polygon boundary check, region GeoJSON loading (local/download/embedded default)
   corescope/             CoreScope API client (nodes + reach data)
   progress/              progress.json writer (per-stage ETA, active backend)
-  calibration/            position-calibration scoring/search
+  siting/                 works out each repeater's height, antenna and position
+  clutter/                the map of trees and buildings
   compute/                Engine: local GPU → remote GPU → CPU dispatch, in that order
   coverage/                raster rendering + tiling (colour-mapping, supersample+downsample)
   propagation/              the RF/terrain model itself — shared by every compute path, WASM included
@@ -626,4 +632,4 @@ region, each with what our own estimate says at its middle. The map offers it as
 - It fetches on a timer, hourly by default. No visitor can cause a call. The count is saved before each call and survives
   restarts, and fetching stops for the day at `max_per_day`. If a call fails, the last copy stays.
 - The estimate comes from the drawn rasters, so it is redone whenever a new map is drawn, without a call.
-- It doesn't feed the coverage calculation. Squares don't say which repeater was heard, so they can't prove a link.
+- It helps [work out each repeater's set-up](#working-out-each-repeaters-set-up), from the next redraw.

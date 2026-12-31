@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"hopreach/internal/calibration"
+	"hopreach/internal/clutter"
 	yconfig "hopreach/internal/config"
 	"hopreach/internal/propagation"
 )
@@ -42,7 +42,9 @@ type appConfig struct {
 	demCacheDir    string
 	demTileURLBase string
 
-	propagation propagation.Params
+	propagation  propagation.Params
+	clutterFile  string
+	listenerLoss clutter.Loss
 
 	coverageImageWidth           int
 	coveragePrecisionWidth       int
@@ -76,7 +78,9 @@ type appConfig struct {
 	precisionRequiresGPU           bool
 	calibratedPrecisionRequiresGPU bool
 
-	calibration calibration.Config
+	// Working out each repeater's setup: see internal/siting.
+	calibrationMaxMoveM  float64
+	calibrationReachDays int
 
 	// minRecomputeIntervalHours/forceRecompute: run() skips the whole
 	// fetch+compute pipeline entirely if the last successful run (per the
@@ -139,6 +143,9 @@ func toAppConfig(yc yconfig.Config) appConfig {
 			MarginGreenDB:   yc.Propagation.MarginGreenDB,
 		},
 
+		clutterFile:  yc.Terrain.ClutterFile,
+		listenerLoss: clutter.Loss{TreesDB: yc.Propagation.TreeLossDB, BuiltDB: yc.Propagation.BuiltLossDB, AlwaysDB: yc.Propagation.ListenerLossDB},
+
 		coverageImageWidth:           yc.Coverage.ImageWidth,
 		coveragePrecisionWidth:       yc.Coverage.PrecisionWidth,
 		coveragePrecisionDemZoom:     yc.Coverage.PrecisionDEMZoom,
@@ -153,13 +160,8 @@ func toAppConfig(yc yconfig.Config) appConfig {
 		precisionRequiresGPU:           yc.Coverage.PrecisionRequiresGPU,
 		calibratedPrecisionRequiresGPU: yc.Coverage.CalibratedPrecisionRequiresGPU,
 
-		calibration: calibration.Config{
-			MinLinks:          yc.Calibration.MinLinks,
-			NeedsScore:        yc.Calibration.NeedsScore,
-			MaxOffsetM:        yc.Calibration.MaxOffsetM,
-			MinImprovementPct: yc.Calibration.MinImprovementPct,
-			ReachDays:         yc.Calibration.ReachDays,
-		},
+		calibrationMaxMoveM:  yc.Calibration.MaxOffsetM,
+		calibrationReachDays: yc.Calibration.ReachDays,
 
 		minRecomputeIntervalHours: yc.Coverage.MinRecomputeIntervalHours,
 	}

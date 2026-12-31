@@ -17,6 +17,8 @@ type Place struct {
 	Lat   float64 `json:"lat"`
 	Lon   float64 `json:"lon"`
 	MastM float64 `json:"mast_m,omitempty"` // above ground; 0 means the default
+
+	gainDB float64 // against the usual antenna, once worked out
 }
 
 // check fills in the default mast and rejects anything impossible.

@@ -34,6 +34,7 @@ terrain:
   dem_zoom: 11
   dem_cache_dir: /data/dem-cache
   dem_tile_url_base: https://s3.amazonaws.com/elevation-tiles-prod/terrarium
+  clutter_file: ""
 
 propagation:
   frequency_mhz: 868
@@ -46,6 +47,9 @@ propagation:
   rx_height_m: 2
   max_range_km: 100
   margin_green_db: 15
+  tree_loss_db: 12
+  built_loss_db: 10
+  listener_loss_db: 0
 
 coverage:
   image_width: 2000
@@ -60,10 +64,7 @@ coverage:
   calibrated_precision_requires_gpu: false
 
 calibration:
-  min_links: 2
-  needs_score: 5
   max_offset_m: 300
-  min_improvement_pct: 20
   reach_days: 14
 
 gpu:

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"hopreach/internal/calibration"
 	"hopreach/internal/coverage"
 	"hopreach/internal/meshsource"
 	"hopreach/internal/propagation"
+	"hopreach/internal/siting"
 )
 
 func classifyStatus(lastHeard time.Time, cfg appConfig) string {
@@ -49,11 +49,8 @@ type featureCollection struct {
 	Features []feature `json:"features"`
 }
 
-// buildFeatures builds the repeater GeoJSON. calResults, if non-nil, must be
-// parallel to nodes/sites (one calibration.Result per repeater, as produced
-// by calibration.Position) and adds calibrated_lat/lon plus offset/score
-// properties for the frontend's Standard/Calibrated dropdown; nil (the
-// default, calibration disabled) omits those properties entirely.
+// buildFeatures builds the repeater GeoJSON. setups is what was worked out about
+// each repeater, in the same order as nodes, or nil if nothing was.
 // observedScopes (pubkey, lowercase -> every region with a confirmed
 // observation), if non-nil, adds observed_scopes/inferred_scopes wherever a
 // repeater has any — see observeRepeaterScopes. observedUnscoped (pubkey,
@@ -62,7 +59,7 @@ type featureCollection struct {
 // simply not present because scope observation never ran at all must not
 // be indistinguishable from one genuinely observed-and-absent (see
 // meshsource.ObservedUnscoped's own doc comment).
-func buildFeatures(nodes []meshsource.Node, sites []propagation.Site, calResults []calibration.Result, observedScopes map[string][]string, observedUnscoped map[string]int, scopeObservationEnabled bool, cfg appConfig) []feature {
+func buildFeatures(nodes []meshsource.Node, sites []propagation.Site, setups []siting.Setup, observedScopes map[string][]string, observedUnscoped map[string]int, scopeObservationEnabled bool, cfg appConfig) []feature {
 	features := make([]feature, 0, len(nodes))
 	for i, n := range nodes {
 		name := "Unnamed repeater"
@@ -118,14 +115,18 @@ func buildFeatures(nodes []meshsource.Node, sites []propagation.Site, calResults
 			// negative — the frontend should present it that way.
 			props["observed_unscoped"] = meshsource.ObservedUnscoped(observedUnscoped[strings.ToLower(n.PublicKey)])
 		}
-		if calResults != nil {
-			cr := calResults[i]
-			props["calibrated_lat"] = cr.Lat
-			props["calibrated_lon"] = cr.Lon
-			props["calibration_offset_m"] = round1(cr.OffsetM)
-			props["calibration_score_before"] = round1(cr.ScoreBefore)
-			props["calibration_score_after"] = round1(cr.ScoreAfter)
-			props["calibrated"] = cr.Calibrated
+		if setups != nil {
+			u := setups[i]
+			props["calibrated"] = u.Worked
+			props["calibrated_lat"] = u.Lat
+			props["calibrated_lon"] = u.Lon
+			props["calibrated_height_m"] = u.HeightM
+			props["calibrated_gain_db"] = u.GainDB
+			props["calibration_offset_m"] = round1(u.MovedM)
+			props["calibration_links"] = u.Links
+			props["calibration_tests"] = u.Tests
+			props["calibration_score_before"] = round1(u.Before)
+			props["calibration_score_after"] = round1(u.After)
 		}
 		features = append(features, feature{
 			Type: "Feature",

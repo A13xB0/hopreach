@@ -12,6 +12,7 @@ import (
 // searchArea is ground cut into squares, each offering its best spots: the
 // highest, and the highest that is easy to get to.
 type searchArea struct {
+	around  listening
 	grid    propagation.Grid
 	p       propagation.Params
 	access  *accessMap
