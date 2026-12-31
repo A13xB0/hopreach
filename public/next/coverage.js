@@ -20,7 +20,7 @@
     const chosen = () => (view.scope ? data.meta.scope_coverage[view.scope] : data.meta.coverage[view.tier]);
     function apply() {
       const c = chosen();
-      data.field = HopField.serverField(c.tiles, cfg.propagation.marginGreenDb, Date.parse(c.generated_at));
+      data.field = HopField.serverField(c, cfg.propagation.marginGreenDb);
       map.getSource("reach")?.setTiles([`reach://{z}/{x}/{y}?${view.scope}${view.tier}${c.generated_at}`]);
     }
     function ready() { view.tier = TIERS.find(([t]) => data.meta.coverage[t])[0]; apply(); }

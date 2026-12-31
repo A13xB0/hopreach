@@ -20,7 +20,7 @@ const BROWSER_GLOBALS = new Set([
   "performance", "crypto", "structuredClone", "getComputedStyle", "DOMParser",
   "Worker", "Image", "matchMedia", "history", "screen", "AbortController",
   "ResizeObserver", "MutationObserver", "URLSearchParams", "WebAssembly",
-  "createImageBitmap", "OffscreenCanvas", "FinalizationRegistry", "importScripts", "ImageData",
+  "createImageBitmap", "OffscreenCanvas", "Response", "DecompressionStream", "FinalizationRegistry", "importScripts", "ImageData",
 ]);
 const JS_GLOBALS = new Set([
   "Object", "Array", "String", "Number", "Boolean", "Math", "JSON", "Date", "RegExp",

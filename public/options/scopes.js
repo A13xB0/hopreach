@@ -21,8 +21,8 @@
   // Several coverage fields as one: the strongest signal at each spot.
   function together(fields) {
     return {
-      async load(b) {
-        const ats = await Promise.all(fields.map((f) => f.load(b)));
+      async load(b, zoom) {
+        const ats = await Promise.all(fields.map((f) => f.load(b, zoom)));
         return (lat, lon) => {
           let best = null;
           for (const at of ats) { const v = at(lat, lon); if (v !== null && (best === null || v > best)) best = v; }

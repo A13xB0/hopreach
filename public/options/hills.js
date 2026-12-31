@@ -5,7 +5,7 @@
   else root.HopHills = factory(root);
 })(typeof self !== "undefined" ? self : this, function (root) {
   "use strict";
-  const SIZE = 256, TOP = 12, KEEP = 60; // px a tile, sharpest zoom read, tiles held
+  const SIZE = 256, TOP = 12, KEEP = 120; // px a tile, sharpest zoom read, tiles held
   const TINT = [[-5, "#17201f"], [0, "#1b2724"], [80, "#22302a"], [200, "#303a2e"], [350, "#454634"], [550, "#5d553f"], [800, "#786a51"], [1000, "#94866d"], [1350, "#c4b9a5"]];
 
   // How brightly a slope is lit: 1 is flat ground. Mostly from the north-west,
@@ -25,17 +25,20 @@
     const key = `${z}/${x}/${y}`; let job = held.get(key);
     if (job) held.delete(key);
     else {
-      job = (async () => {
-        const r = await fetch(`${root.location.origin}/dem-tiles/${key}.png`); if (!r.ok) return null;
-        const bmp = await createImageBitmap(await r.blob()), ctx = new OffscreenCanvas(SIZE, SIZE).getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(bmp, 0, 0); const px = ctx.getImageData(0, 0, SIZE, SIZE).data, h = new Float32Array(SIZE * SIZE);
-        for (let i = 0; i < h.length; i++) h[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
-        return h;
-      })();
+      job = root.Terrain.tile(`${root.location.origin}/dem-tiles`, z, x, y).then((b) => new Float32Array(b.buffer, b.byteOffset, SIZE * SIZE), (e) => { if (e.status === 404) return null; throw e; });
       job.catch(() => held.delete(key));
     }
     held.set(key, job); if (held.size > KEEP) held.delete(held.keys().next().value);
     return job;
+  }
+
+  // The same repaired heights as map tiles, for the 3D ground and its shading.
+  function serve() {
+    root.maplibregl.addProtocol("heights", async ({ url }) => {
+      const h = await heights(...url.split("://")[1].split("/").map(Number)), px = new Uint8ClampedArray(SIZE * SIZE * 4);
+      for (let i = 0, j = 0; i < SIZE * SIZE; i++, j += 4) { const v = (h ? h[i] : 0) + 32768; px[j] = v >> 8; px[j + 1] = v & 255; px[j + 2] = (v % 1) * 256; px[j + 3] = 255; }
+      return { data: await createImageBitmap(new ImageData(px, SIZE, SIZE)) };
+    });
   }
 
   const metresPerPx = (lat, z) => (40075017 * Math.cos((lat * Math.PI) / 180)) / 2 ** z / SIZE;
@@ -76,8 +79,8 @@
 
   let dem = null;
   function dress(map) {
-    if (!map.getSource("hills-fine")) map.addSource("hills-fine", { type: "raster-dem", tiles: [`${root.location.origin}/dem-tiles/{z}/{x}/{y}.png`], tileSize: 256, maxzoom: 13, encoding: "terrarium" });
-    map.addLayer({ id: "tint", type: "color-relief", source: "hills", paint: { "color-relief-color": ["interpolate", ["linear"], ["elevation"], ...TINT.flat()] } }, "water");
+    if (!map.getSource("hills-fine")) map.addSource("hills-fine", { type: "raster-dem", tiles: ["heights://{z}/{x}/{y}"], tileSize: 256, maxzoom: 12, encoding: "terrarium" });
+    map.addLayer({ id: "tint", type: "color-relief", source: "hills-fine", paint: { "color-relief-color": ["interpolate", ["linear"], ["elevation"], ...TINT.flat()] } }, "water");
     map.setPaintProperty("wood", "fill-opacity", 0.25); map.setPaintProperty("town", "fill-opacity", 0.35);
     map.removeLayer("relief");
     map.addLayer({ id: "relief", type: "hillshade", source: "hills-fine", paint: { "hillshade-method": "multidirectional", "hillshade-exaggeration": 0.5, "hillshade-illumination-direction": [315, 250, 30], "hillshade-illumination-altitude": [40, 35, 35], "hillshade-shadow-color": ["#02040ab0", "#02040a50", "#02040a40"], "hillshade-highlight-color": ["#ffffff60", "#ffffff20", "#ffffff18"] } }, "river");
@@ -89,5 +92,5 @@
     map.addLayer({ id: "contour-height", type: "symbol", ...v, minzoom: 11, filter: ["all", [">", ["get", "level"], 0], [">", ["get", "ele"], 0]], layout: { "symbol-placement": "line", "text-field": ["concat", ["to-string", ["get", "ele"]], " m"], "text-font": ["Noto Sans Regular"], "text-size": 11 }, paint: { "text-color": "#e8ecef", "text-halo-color": "rgba(10,20,30,.75)", "text-halo-width": 1.2 } }, "peak");
   }
   const contours = (map, on) => { for (const l of ["contour", "contour-height"]) if (map.getLayer(l)) map.setLayoutProperty(l, "visibility", on ? "visible" : "none"); };
-  return { light, slope, shade, at, over, dress, contours, TINT };
+  return { light, slope, shade, at, over, serve, dress, contours, TINT };
 });

@@ -57,7 +57,11 @@
     }
   }
 
-  function showNeighborHighlight(sourceLatLng, sourceLabel, neighbors, isReal, loading, targetLayer) {
+  function scopesOf(props) {
+    return [...new Set([...(props.observed_scopes || props.inferred_scopes || []), ...(props.default_scope ? [props.default_scope] : [])])];
+  }
+
+  function showNeighborHighlight(sourceLatLng, sourceLabel, neighbors, isReal, loading, targetLayer, scopes = []) {
     targetLayer = targetLayer || neighborLayer;
     targetLayer.clearLayers();
     const src = Array.isArray(sourceLatLng) ? L.latLng(sourceLatLng[0], sourceLatLng[1]) : sourceLatLng;
@@ -86,6 +90,7 @@
     const html = `
       <div class="neighbor-tooltip">
         <div class="neighbor-tooltip-title">${escapeHtml(sourceLabel)}</div>
+        ${scopes.length ? `<div class="scope-pills">${scopes.map((s) => `<span>${escapeHtml(s)}</span>`).join("")}</div>` : ""}
         <div class="neighbor-tooltip-sub">${subLine}</div>
         ${!loading && neighbors.length === 0 ? '<div class="plan-empty">None within range.</div>' : ""}
         ${neighbors.length ? `<ul>${rows}</ul>` : ""}
@@ -374,12 +379,12 @@
         marker.on("mouseover", async () => {
           if (marker.isPopupOpen()) return; // popup already shows this same info merged in
           const token = ++hoverToken;
-          showNeighborHighlight(marker.getLatLng(), props.name || "Repeater", [], true, true);
+          showNeighborHighlight(marker.getLatLng(), props.name || "Repeater", [], true, true, null, scopesOf(props));
           try {
             const neighbors = withDistance(
               await fetchRealNeighbors(props.public_key), marker.getLatLng());
             if (token !== hoverToken || marker.isPopupOpen()) return; // mouse left, or a click opened the popup meanwhile
-            showNeighborHighlight(marker.getLatLng(), props.name || "Repeater", neighbors, true, false);
+            showNeighborHighlight(marker.getLatLng(), props.name || "Repeater", neighbors, true, false, null, scopesOf(props));
           } catch {
             if (token === hoverToken) clearNeighborHighlight();
           }

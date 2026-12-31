@@ -20,7 +20,7 @@
     return out;
   }
 
-  function build(theme) {
+  function build(theme, ownHeights, heights = ownHeights || `${location.origin}/dem-tiles/{z}/{x}/{y}.png`) {
     const c = colours(theme), v = { source: "map" }, font = ["Noto Sans Regular"], bold = ["Noto Sans Bold"];
     const halo = { "text-halo-color": c.halo, "text-halo-width": 1.4 };
     const road = (id, classes, min, w) => ({ id, type: "line", ...v, "source-layer": "transportation", minzoom: min, filter: ["match", ["get", "class"], classes, true, false], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": theme === "light" && min < 9 ? "#FBFBF7" : c.road, "line-opacity": 0.85, "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], min, 0.6, 16, w] } });
@@ -29,8 +29,8 @@
       version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
       sources: {
         map: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
-        hills: { type: "raster-dem", tiles: [`${location.origin}/dem-tiles/{z}/{x}/{y}.png`], tileSize: 256, maxzoom: 12, encoding: "terrarium", attribution: "Heights: Mapzen, AWS" },
-        ground: { type: "raster-dem", tiles: [`${location.origin}/dem-tiles/{z}/{x}/{y}.png`], tileSize: 256, maxzoom: 11, encoding: "terrarium" },
+        hills: { type: "raster-dem", tiles: [heights], tileSize: 256, maxzoom: 12, encoding: "terrarium", attribution: "Heights: Mapzen, AWS" },
+        ground: { type: "raster-dem", tiles: [heights], tileSize: ownHeights ? 512 : 256, maxzoom: 11, encoding: "terrarium" },
         reach: { type: "raster", tiles: ["reach://{z}/{x}/{y}"], tileSize: 256, minzoom: 4, maxzoom: 12 },
         one: { type: "raster", tiles: ["one://{z}/{x}/{y}"], tileSize: 256, minzoom: 4, maxzoom: 11 },
         measured: { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: 'Measurements: <a href="https://meshmapper.net">MeshMapper</a>' },

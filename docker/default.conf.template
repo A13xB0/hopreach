@@ -95,6 +95,14 @@ server {
         proxy_pass https://$dem_host/elevation-tiles-prod/terrarium/$1;
         proxy_ssl_server_name on;
         add_header X-Cache-Status $upstream_cache_status;
+        # Heights never change, so browsers keep them too.
+        expires 30d;
+    }
+
+    # Coverage squares: each run writes a new folder, so a file never changes.
+    location /data/squares/ {
+        root /usr/share/nginx/html;
+        expires 7d;
     }
 
     # cmd/hopreach-shareapi — always-on, localhost-only Go process for plan sharing.

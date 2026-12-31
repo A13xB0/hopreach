@@ -26,7 +26,7 @@
     openTooltip(at) {
       if (!this._tip || !this._map) return this;
       this._tipBox ??= new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "tool-tip", offset: 12, maxWidth: "280px" });
-      this._tipBox.setLngLat(at || this.getLatLng()).setHTML(String(this._tip.html)).addTo(this._map.gl);
+      this._tipBox.setLngLat(at || this.getLatLng()).setHTML(String(this._tip.html)).addTo(this._map.gl); this._map.hold(this._tipBox, 12, () => (at ? null : this.getLatLng()));
       return this;
     }
     closeTooltip() { this._tipBox?.remove(); return this; }
@@ -37,7 +37,7 @@
       const map = this._map; if (!map) return this;
       map.closePopup();
       this._popBox = new maplibregl.Popup({ className: "tool-popup", focusAfterOpen: false, offset: 12, maxWidth: "320px" }).setLngLat(this.getLatLng()).setHTML(typeof this._pop === "function" ? this._pop(this) : this._pop).addTo(map.gl);
-      map._popup = this;
+      map._popup = this; map.hold(this._popBox, 12, () => this.getLatLng());
       const event = { popup: { _source: this } };
       this._popBox.on("close", () => { if (map._popup === this) map._popup = null; map.fire("popupclose", event); });
       map.fire("popupopen", event);
@@ -98,10 +98,13 @@
     // Plain two-point lines can be drawn in the air instead, by whoever sets
     // air(lines). Ones you can click or hover stay on the ground.
     flies(p) { return !!this.air && this.airborne() && p instanceof Polyline && !(p instanceof Polygon) && p.at.length === 2 && !p.options.dashArray && !p._tip && !p.listens("click") && !p.listens("mouseover"); }
+    // Plain dots become pins too, drawn by whoever sets air(lines).
+    stands(p) { return !!this.air && this.airborne() && p instanceof CircleMarker && p.options.interactive === false; }
+    ends() { return [...this.all.values()].filter((p) => this.stands(p)); }
     draw() {
       const up = [...this.all.values()].filter((p) => this.flies(p));
       this.air?.(up.map((p) => ({ a: { lat: p.at[0].lat, lon: p.at[0].lng }, b: { lat: p.at[1].lat, lon: p.at[1].lng }, color: p.options.color, width: p.options.weight })));
-      this.gl.getSource("tools")?.setData({ type: "FeatureCollection", features: [...this.all].filter(([, p]) => !this.flies(p)).map(([id, p]) => {
+      this.gl.getSource("tools")?.setData({ type: "FeatureCollection", features: [...this.all].filter(([, p]) => !this.flies(p) && !this.stands(p)).map(([id, p]) => {
         const o = p.options;
         return { type: "Feature", geometry: p.shape(), properties: { id, color: o.color, weight: o.weight, opacity: o.opacity, fill: o.fillColor || o.color, fillOpacity: o.fill === false ? 0 : o.fillOpacity, radius: o.radius || 0, dash: !!o.dashArray, live: o.interactive !== false } };
       }) });
@@ -131,7 +134,7 @@
       pic.className = i.className || ""; pic.innerHTML = i.html || "";
       if (i.iconSize) [pic.style.width, pic.style.height] = i.iconSize.map((n) => n + "px");
       box.append(pic); this.el = pic;
-      this.pin = new maplibregl.Marker({ element: box, draggable: !!this.options.draggable, opacityWhenCovered: "0.4" }).setLngLat(this.at).addTo(this._map.gl);
+      this.pin = new maplibregl.Marker({ element: box, draggable: !!this.options.draggable, opacityWhenCovered: "0.4" }).setLngLat(this.at).addTo(this._map.gl); this.held = this._map.hold(this.pin, null, () => this.at);
       const sync = () => { const p = this.pin.getLngLat(); this.at = { lat: p.lat, lng: p.lng }; };
       this.pin.on("dragstart", () => { this.closeTooltip(); this.fire("dragstart"); });
       this.pin.on("drag", () => { sync(); this.fire("drag", { latlng: this.at }); });
@@ -140,7 +143,7 @@
       box.addEventListener("mouseenter", () => { this.openTooltip(); this.fire("mouseover"); });
       box.addEventListener("mouseleave", () => { this.closeTooltip(); this.fire("mouseout"); });
     }
-    hide() { this.pin?.remove(); this.pin = null; }
+    hide() { this._map.held.delete(this.held); this.pin?.remove(); this.pin = null; }
     getElement() { return this.el || null; }
     getLatLng() { return this.at; }
     setLatLng(p) { this.at = LL(p); this.pin?.setLngLat(this.at); return this; }
@@ -165,7 +168,7 @@
     setLatLng(p) { this.at = LL(p); this.box?.setLngLat(this.at); return this; }
     setContent(html) { this.html = html; this.box?.setHTML(html); return this; }
     getLatLng() { return this.at; }
-    show() { this.box = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: `tool-tip ${this.options.className || ""}`, offset: 14, maxWidth: "300px" }).setLngLat(this.at).setHTML(this.html || "").addTo(this._map.gl); }
+    show() { this.box = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: `tool-tip ${this.options.className || ""}`, offset: 14, maxWidth: "300px" }).setLngLat(this.at).setHTML(this.html || "").addTo(this._map.gl); this._map.hold(this.box, 14, () => this.at); }
     hide() { this.box?.remove(); this.box = null; }
   }
 
@@ -184,8 +187,16 @@
   }
 
   // --- the map itself ---------------------------------------------------------
+  // A box's gap to its place, moved along by how far the head is off the ground.
+  const around = (n, [x, y]) => { const s = n * 0.7; return Object.fromEntries(Object.entries({ center: [0, 0], top: [0, n], bottom: [0, -n], left: [n, 0], right: [-n, 0], "top-left": [s, s], "top-right": [-s, s], "bottom-left": [s, -s], "bottom-right": [-s, -s] }).map(([k, [a, b]]) => [k, [a + x, b + y]])); };
+
   class ToolMap extends Evented {
-    constructor(gl, shelf) { super(); Object.assign(this, { gl, shelf, ink: new Ink(gl), pictures: new Set(), panes: {}, top: new Set() }); }
+    constructor(gl, shelf) { super(); Object.assign(this, { gl, shelf, ink: new Ink(gl), pictures: new Set(), panes: {}, top: new Set(), held: new Set() }); }
+    // rise(place), set from outside, says how far above its place a thing stands.
+    hold(box, gap, at) { const h = { box, gap, at, was: "" }; this.held.add(h); if (gap !== null) box.on("close", () => this.held.delete(h)); this.settle(h); return h; }
+    settle(h) { const p = h.at(), up = (p && this.rise?.(p)) || [0, 0], key = up.map((v) => v.toFixed(1)).join(); if (key === h.was) return; h.was = key; h.box.setOffset(h.gap === null ? up : around(h.gap, up)); }
+    settleAll() { for (const h of [...this.held]) this.settle(h); }
+    standing() { return [...this.held].filter((h) => h.gap === null).map((h) => h.at()); }
     dress() { this.ink.dress(); for (const p of this.pictures) p.draw(); }
     // A click that lands on a line or dot goes to it first, then to the map.
     click(e) { const at = { latlng: LL(e.lngLat), originalEvent: e.originalEvent }; this.ink.under(e.point)?.fire("click", at); this.fire("click", at); }

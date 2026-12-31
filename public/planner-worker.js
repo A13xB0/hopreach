@@ -6,7 +6,7 @@
 // real repeaters) using the same terrain grid, since there's no observed
 // radio data for a site that doesn't exist yet — unlike real repeaters,
 // whose neighbours come from CoreScope's own reach data (see planner.js).
-importScripts("wasm_exec.js", "wasm-bridge.js", "terrain.js", "propagation.js", "meshsim-scenario.js", "meshsim-bridge.js");
+importScripts("wasm_exec.js", "wasm-bridge.js", "png.js", "terrain.js", "propagation.js", "meshsim-scenario.js", "meshsim-bridge.js");
 
 // The real (nightly, server-side) map searches out to the full link-budget
 // range (often ~100km) because it's computed once a day over the whole

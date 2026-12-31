@@ -40,7 +40,7 @@
     root.HopField.serve("reach", () => field, ramp, o.light); root.HopField.serve("one", () => H.one, ramp);
     document.body.dataset.theme = H.theme;
     const d = (H.data = await data), mid = (k) => { const v = d.cells.map((c) => c[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
-    const map = (H.map = new maplibregl.Map({ container: o.container || "map", style: root.HopMapStyle.build(H.theme), center: o.center || (d.cells.length ? [mid("lon"), mid("lat")] : [cfg.mapCenter[1], cfg.mapCenter[0]]), zoom: o.zoom || 7.8, pitch: H.tilt ? (o.pitch ?? 45) : 0, bearing: o.bearing || 0, maxPitch: 75, minZoom: 4, boxZoom: false, interactive: o.interactive !== false, attributionControl: { compact: true }, canvasContextAttributes: { antialias: true }, fadeDuration: 0 }));
+    const map = (H.map = new maplibregl.Map({ container: o.container || "map", style: root.HopMapStyle.build(H.theme, o.heights), center: o.center || (d.cells.length ? [mid("lon"), mid("lat")] : [cfg.mapCenter[1], cfg.mapCenter[0]]), zoom: o.zoom || 7.8, pitch: H.tilt ? (o.pitch ?? 45) : 0, bearing: o.bearing || 0, maxPitch: 75, minZoom: 4, boxZoom: false, interactive: o.interactive !== false, attributionControl: { compact: true }, canvasContextAttributes: { antialias: true }, fadeDuration: 0 }));
     if (o.interactive !== false && o.buttons !== false) map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), o.corner || "top-right");
     H.beam = root.HopBeam.create(map, () => (H.tilt ? H.exag : 0));
     map.on("style.load", () => { map.setTerrain(H.tilt ? { source: "ground", exaggeration: H.exag } : null); map.addLayer(H.beam.layer); for (const f of dressers) f(); for (const s of sets.values()) s.dress(); });
@@ -53,13 +53,13 @@
     // --- coverage, as numbers and as paint ---
     H.useField = (scope, tier) => {
       const c = scope ? d.meta.scope_coverage[scope] : d.meta.coverage[tier || TIERS.find((t) => d.meta.coverage[t])];
-      field = H.field = root.HopField.serverField(c.tiles, cfg.propagation.marginGreenDb, Date.parse(c.generated_at)); H.fieldNote = c; H.refresh("reach");
+      field = H.field = root.HopField.serverField(c, cfg.propagation.marginGreenDb); H.fieldNote = c; H.refresh("reach");
     };
     // Several scopes at once; none is the whole map.
     H.useScopes = (names, tier) => {
       if (!names.length) return H.useField("", tier);
       const have = names.filter((n) => d.meta.scope_coverage?.[n]);
-      field = H.field = root.HopScopes.together(have.map((n) => { const c = d.meta.scope_coverage[n]; return root.HopField.serverField(c.tiles, cfg.propagation.marginGreenDb, Date.parse(c.generated_at)); })); H.refresh("reach");
+      field = H.field = root.HopScopes.together(have.map((n) => { const c = d.meta.scope_coverage[n]; return root.HopField.serverField(c, cfg.propagation.marginGreenDb); })); H.refresh("reach");
     };
     H.refresh = (id) => map.getSource(id)?.setTiles([`${id}://{z}/{x}/{y}?${Date.now()}`]);
     H.est = async (p) => (await field.load({ s: p.lat - 0.001, n: p.lat + 0.001, w: p.lon - 0.001, e: p.lon + 0.001 }))(p.lat, p.lon);
@@ -131,7 +131,7 @@
   // Paints map tiles from a function of (dB to spare, lat, lon) to [r, g, b, a].
   root.HopPaint = (name, source, paint) => maplibregl.addProtocol(name, async ({ url }) => {
     const [z, x, y] = url.split("://")[1].split("?")[0].split("/").map(Number), n = 2 ** z, size = 256, west = (x / n) * 360 - 180, span = 360 / n;
-    const latAt = (ty) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n))) * 180) / Math.PI, at = await source().load({ s: latAt(y + 1), n: latAt(y), w: west, e: west + span });
+    const latAt = (ty) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n))) * 180) / Math.PI, at = await source().load({ s: latAt(y + 1), n: latAt(y), w: west, e: west + span }, z);
     const canvas = new OffscreenCanvas(size, size), ctx = canvas.getContext("2d"), img = ctx.createImageData(size, size);
     for (let py = 0; py < size; py++) { const lat = latAt(y + (py + 0.5) / size); for (let px = 0; px < size; px++) { const lon = west + ((px + 0.5) / size) * span, c = paint(at(lat, lon), lat, lon); if (c) img.data.set(c, (py * size + px) * 4); } }
     ctx.putImageData(img, 0, 0);

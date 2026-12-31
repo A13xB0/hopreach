@@ -15,8 +15,8 @@
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
   // Lines come in named groups, so each tool replaces only its own.
-  function create(map, exaggeration, beams, heightsFor) {
-    const beam = beams.create(map, exaggeration), groups = new Map(), turns = new Map(); beam.layer.id = "air";
+  function create(map, exaggeration, beams, heightsFor, lift) {
+    const beam = beams.create(map, exaggeration, lift), groups = new Map(), turns = new Map(); beam.layer.id = "air";
     const show = () => beam.set([...groups.values()].flat());
     async function set(name, lines) {
       const turn = (turns.get(name) || 0) + 1; turns.set(name, turn);

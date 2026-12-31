@@ -5,20 +5,54 @@
   const NONE = 255;
   const MAX_HELD = 14; // 4 MB each
 
+  // Some browsers add noise to canvas pixels, so images are read exactly.
+  // The raster runs orange (0 dB) to green; red falls from 249 to 34.
+  function values(px) {
+    const v = new Uint8Array(px.length / 4);
+    for (let i = 0; i < v.length; i++) v[i] = px[i * 4 + 3] ? Math.max(0, Math.min(250, Math.round(((249 - px[i * 4]) / 215) * 250))) : NONE;
+    return v;
+  }
+
+  // The server's coverage: as map squares when it has them, or large images.
+  const serverField = (c, greenDb) => (c.squares ? squareField(c.squares, greenDb) : imageField(c.tiles, greenDb, Date.parse(c.generated_at)));
+
+  const SQUARES_HELD = 500; // 64 KB each
+  function squareField({ path, min_zoom: min, max_zoom: max, bounds: B }, greenDb) {
+    const held = new Map(), X = (lon, n) => ((lon + 180) / 360) * n, Y = (lat, n) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+    async function read(name) { const r = await fetch(`/data/${name}`); return r.ok ? values((await root.HopPNG.read(await r.blob())).data) : r.status === 404 ? null : Promise.reject(new Error(`${name}: HTTP ${r.status}`)); }
+    function square(z, x, y) {
+      const name = path.replace("{z}", z).replace("{x}", x).replace("{y}", y); let job = held.get(name);
+      if (job) held.delete(name); else { job = read(name); job.catch(() => held.delete(name)); }
+      held.set(name, job); if (held.size > SQUARES_HELD) held.delete(held.keys().next().value);
+      return job;
+    }
+    return {
+      // zoom picks how fine to read; left out, it is the finest there is.
+      async load(b, zoom = max) {
+        const z = Math.max(min, Math.min(max, zoom)), n = 2 ** z, s = Math.max(b.s, B.South), t = Math.min(b.n, B.North), w = Math.max(b.w, B.West), e = Math.min(b.e, B.East);
+        if (s >= t || w >= e) return () => null;
+        const x0 = Math.floor(X(w, n) + 1e-7), x1 = Math.floor(X(e, n) - 1e-7), y0 = Math.floor(Y(t, n) + 1e-7), y1 = Math.floor(Y(s, n) - 1e-7), wide = x1 - x0 + 1, jobs = [];
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push(square(z, x, y));
+        const got = await Promise.all(jobs); let was = NaN, row = 0;
+        return (lat, lon) => {
+          if (lat < s || lat > t || lon < w || lon > e) return null;
+          if (lat !== was) { was = lat; row = Math.max(0, Math.min((y1 - y0 + 1) * 256 - 1, Math.floor((Y(lat, n) - y0) * 256))); }
+          const col = Math.max(0, Math.min(wide * 256 - 1, Math.floor((X(lon, n) - x0) * 256))), sq = got[(row >> 8) * wide + (col >> 8)], v = sq ? sq[(row & 255) * 256 + (col & 255)] : NONE;
+          return v === NONE ? null : (v / 250) * greenDb;
+        };
+      },
+    };
+  }
+
   // A field answers at(lat, lon): dB to spare, or null for no coverage.
   // load(bounds) must have finished first for the spots asked about.
-  function serverField(tiles, greenDb, stamp) {
+  function imageField(tiles, greenDb, stamp) {
     const held = new Map();
     const parts = tiles.map((t) => ({ url: `/data/${t.image}?t=${stamp}`, s: t.bounds.South, n: t.bounds.North, w: t.bounds.West, e: t.bounds.East }));
 
     async function read(p) {
-      const bmp = await createImageBitmap(await (await fetch(p.url)).blob());
-      const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext("2d", { willReadFrequently: true });
-      x.drawImage(bmp, 0, 0);
-      const px = x.getImageData(0, 0, bmp.width, bmp.height).data, v = new Uint8Array(bmp.width * bmp.height);
-      // The raster runs orange (0 dB) to green; red falls from 249 to 34.
-      for (let i = 0; i < v.length; i++) v[i] = px[i * 4 + 3] ? Math.max(0, Math.min(250, Math.round(((249 - px[i * 4]) / 215) * 250))) : NONE;
-      return { ...p, v, width: bmp.width, height: bmp.height };
+      const { data, width, height } = await root.HopPNG.read(await (await fetch(p.url)).blob()), v = values(data);
+      return { ...p, v, width, height };
     }
     function part(p) {
       let job = held.get(p.url);
@@ -63,7 +97,7 @@
       const west = (x / n) * 360 - 180, span = 360 / n, field = source();
       const canvas = new OffscreenCanvas(size, size);
       if (field) {
-        const at = await field.load({ s: latAt(y + 1), n: latAt(y), w: west, e: west + span });
+        const at = await field.load({ s: latAt(y + 1), n: latAt(y), w: west, e: west + span }, z);
         const lit = light && (await light(z, x, y, latAt));
         const ctx = canvas.getContext("2d"), img = ctx.createImageData(size, size), { weak, strong, full } = colours();
         for (let py = 0; py < size; py++) {

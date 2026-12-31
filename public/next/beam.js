@@ -3,16 +3,17 @@
 (function (root) {
   "use strict";
   const VERT = `#version 300 es
-    uniform mat4 m; uniform vec2 px; in vec3 a; in vec3 b; in vec2 side; in vec4 rgba; in float w; out vec4 c;
+    uniform mat4 m; uniform vec2 px; uniform float lift; in vec3 a; in vec3 b; in vec2 side; in vec4 rgba; in float w; out vec4 c;
     void main() {
-      vec4 p = m * vec4(a, 1.0), q = m * vec4(b, 1.0), at = side.x < 0.5 ? p : q;
+      vec3 up = vec3(0.0, 0.0, lift); vec4 p = m * vec4(a + up, 1.0), q = m * vec4(b + up, 1.0), at = side.x < 0.5 ? p : q;
       vec2 d = (q.xy / q.w - p.xy / p.w) * px; d = length(d) > 0.0 ? normalize(d) : vec2(1.0, 0.0);
       at.xy += vec2(-d.y, d.x) * side.y * w / px * at.w; gl_Position = at; c = rgba;
     }`;
   const FRAG = `#version 300 es
     precision mediump float; in vec4 c; uniform float fade; out vec4 o; void main() { o = vec4(c.rgb * c.a, c.a) * fade; }`;
 
-  function create(map, exaggeration) {
+  // lift() raises every line by the same amount, in map units.
+  function create(map, exaggeration, lift = () => 0) {
     let gl, prog, buf, count = 0, segs = [], dirty = false;
     const point = (p) => { const c = maplibregl.MercatorCoordinate.fromLngLat([p.lon, p.lat], p.m * exaggeration()); return [c.x, c.y, c.z]; };
     const fill = () => {
@@ -41,6 +42,7 @@
           let off = 0;
           for (const [n, size] of [["a", 3], ["b", 3], ["side", 2], ["rgba", 4], ["w", 1]]) { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 52, off); off += size * 4; }
           gl.uniformMatrix4fv(gl.getUniformLocation(prog, "m"), false, args.defaultProjectionData.mainMatrix);
+          gl.uniform1f(gl.getUniformLocation(prog, "lift"), lift());
           gl.uniform2f(gl.getUniformLocation(prog, "px"), map.getCanvas().width, map.getCanvas().height);
           gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.CULL_FACE);
           // Behind a hill it shows faintly, so it never looks drawn through one.

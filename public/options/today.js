@@ -1,6 +1,7 @@
 // Today's HopReach on the 3D map: the same controls, planner and simulator.
 (async () => {
-  const H = await Hop.boot({ theme: "dark", pitch: 45, zoom: 7.9, corner: "top-left", strip: false, light: HopHills.shade, exag: +(localStorage.getItem("hopreach.hills") || 1.8) }), { $, esc } = H, d = H.data, Sc = HopScopes;
+  HopHills.serve();
+  const H = await Hop.boot({ theme: "dark", pitch: 45, zoom: 7.9, corner: "top-left", strip: false, light: HopHills.shade, heights: "heights://{z}/{x}/{y}", exag: +(localStorage.getItem("hopreach.hills") || 1.8) }), { $, esc } = H, d = H.data, Sc = HopScopes;
   const DOT = { active: "#4ade80", degraded: "#facc15", silent: "#64748b" }, COL = { worked: "#38bdf8", partly: "#fde047", failed: "#f43f5e" }, NAME = { worked: "Got through", partly: "One way only", failed: "Nothing came back" };
   const title = (s) => s[0].toUpperCase() + s.slice(1), keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(`hopreach.${k}`); localStorage.setItem(`hopreach.${k}`, v); } catch { return null; } };
   const tick = (key, value, on, dot, name, n) => `<label class="${n === 0 ? "none" : ""}"><input type="checkbox" ${key}="${esc(value)}"${on ? " checked" : ""}>${dot}${esc(name)}<span class="n">${n.toLocaleString()}</span></label>`;
@@ -20,7 +21,12 @@
     $("clear").hidden = !picked.size;
     const keys = new Set(inScope.map((r) => r.key)); T?.repeaters({ ...d.geojson, features: d.geojson.features.filter((f) => keys.has((f.properties.public_key || "").toLowerCase())) });
   }
-  H.dress(() => H.map.setPaintProperty("repeaters", "circle-color", ["match", ["get", "status"], "active", DOT.active, "degraded", DOT.degraded, DOT.silent]));
+  // Repeaters and the planner's own markers all stand up as pins.
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), INK = Object.fromEntries(Object.entries(DOT).map(([k, v]) => [k, rgb(v)]));
+  // Neighbours whose own pin is hidden, by status or scope, still get one.
+  const ends = () => { const have = new Set(H.shown.map((r) => `${r.lat},${r.lon}`)); return (T ? T.map.ink.ends() : []).map((p) => ({ lat: p.getLatLng().lat, lon: p.getLatLng().lng, hex: p.options.fillColor })).filter((p) => !have.has(`${p.lat},${p.lon}`)).map((p) => ({ ...p, id: `end ${p.lat},${p.lon}`, rgb: rgb(p.hex), head: true })); };
+  const pins = (H.pins = HopPins.create(H.map, { tilted: () => H.tilt, things: () => [...H.shown.map((r) => ({ id: r.key, lat: r.lat, lon: r.lon, rgb: INK[r.status] || INK.silent, head: true, r })), ...(T ? T.map.standing().map((p) => ({ id: `${p.lat},${p.lng}`, lat: p.lat, lon: p.lng })) : []), ...ends()], after: () => T?.map.settleAll() }));
+  H.repeaterAt = (e) => pins.at(e.point)?.r;
   $("scopes").innerHTML = Sc.list(d.repeaters, Object.keys(d.meta.scope_coverage || {})).map((s) => tick("data-scope", s.name, false, "", s.name === Sc.NONE ? "No scope known" : s.name, s.count)).join("");
   $("scopes").onchange = (e) => { const s = e.target.dataset.scope; e.target.checked ? picked.add(s) : picked.delete(s); H.useScopes([...picked], tier); redraw(); };
   $("clear").onclick = () => { picked.clear(); $("scopes").querySelectorAll("input").forEach((i) => (i.checked = false)); H.useScopes([], tier); redraw(); };
@@ -64,8 +70,8 @@
   $("three").onclick = () => { H.setTilt(!H.tilt); $("three").setAttribute("aria-pressed", H.tilt); lift(); };
 
   // --- planner, simulator, pin and the one-repeater view ---
-  const air = HopAir.create(H.map, () => (H.tilt ? H.exag : 0), HopBeam, HopHills.over); H.dress(() => H.map.addLayer(air.layer));
-  T = await H.tools({ asIs: true, tier: () => tier }); T.map.ink.airborne = () => H.tilt; T.map.ink.air = (l) => air.set("tools", l); redraw();
+  const air = HopAir.create(H.map, () => (H.tilt ? H.exag : 0), HopBeam, HopHills.over, pins.lift); H.dress(() => { H.map.addLayer(air.layer); H.map.addLayer(pins.layer); H.map.setLayoutProperty("repeaters", "visibility", "none"); });
+  T = await H.tools({ asIs: true, tier: () => tier }); T.map.ink.airborne = () => H.tilt; T.map.rise = (p) => pins.rise({ lat: p.lat, lon: p.lng }); T.map.ink.air = (l) => air.set("tools", l); redraw();
   $("map-wrap").append($("map-tools"), $("companion-pin-hint"));
   await new Promise((ok) => document.body.append(Object.assign(document.createElement("script"), { src: "/focus-view.js", onload: ok })));
   new MutationObserver(reach).observe(H.map.getContainer(), { attributes: true, attributeFilter: ["class"] });
@@ -103,6 +109,14 @@
     const c = view === "found" && H.cellAt({ lat: e.lngLat.lat, lon: e.lngLat.lng }, 1); $("info").hidden = !c; if (!c) return;
     $("info").innerHTML = `<h3>${NAME[c.result]}</h3><p>${c.count} ${c.count === 1 ? "try" : "tries"}, last on ${H.day(c.seen * 1000)}. Our map says: ${H.M.estimateText(c.predicted).toLowerCase()}.</p><p>${c.by.length ? "Heard by " + c.by.map((i) => esc(d.heard.repeaters[i][1])).join(", ") + "." : "No repeater matched."}</p><button>Close</button>`;
     $("info").querySelector("button").onclick = () => ($("info").hidden = true);
+  });
+
+  HopMenu.attach(H.map, {
+    esc, place: (e) => { const r = H.repeaterAt(e); return r ? { lat: r.lat, lon: r.lon, name: r.name } : { lat: e.lngLat.lat, lon: e.lngLat.lng }; },
+    actions: (p) => [
+      ["Plan a repeater here", () => { if (!open("plan-panel")) $("plan-toggle").click(); const b = document.querySelector("[data-mode=add-repeater]"); if (PlanState.mode !== "add-repeater") b.click(); T.map.fire("click", { latlng: { lat: p.lat, lng: p.lon } }); b.click(); }],
+      ["Copy location", () => navigator.clipboard?.writeText(`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`)],
+    ],
   });
 
   // --- when it was worked out ---

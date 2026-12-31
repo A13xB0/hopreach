@@ -1,5 +1,5 @@
 // Client-side elevation access. Tile fetch/cache stays plain JS — the
-// browser's own fetch API and canvas-based PNG decode carry no real
+// browser's own fetch API and canvas-based PNG decode (png.js) carry no real
 // "coverage logic" drift risk, so reinventing them in Go/WebAssembly would
 // only add binary size for no correctness benefit. The terrarium
 // value-decode formula and the grid's bilinear lookup, however, now run
@@ -36,23 +36,11 @@
     return ((1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2) * Math.pow(2, z);
   }
 
-  // Decodes a terrarium tile (already-fetched Blob) into little-endian
-  // float32 elevation bytes (metres), TILE_SIZE*TILE_SIZE long. PNG
-  // container decoding stays native (OffscreenCanvas, the browser's own
-  // fast decoder); only the terrarium formula itself (R*256+G+B/256-32768)
-  // runs through the shared Go/WebAssembly module, matching
-  // internal/demgrid's terrariumFromImage exactly.
+  // Decodes a terrarium tile into little-endian float32 elevation bytes
+  // (metres), TILE_SIZE*TILE_SIZE long. HopPNG reads the exact colours; the
+  // height formula is the shared Go one, as in internal/demgrid.
   async function decodeTerrariumBlob(blob) {
-    const bitmap = await createImageBitmap(blob);
-    const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(bitmap, 0, 0);
-    const { data } = ctx.getImageData(0, 0, TILE_SIZE, TILE_SIZE); // Uint8ClampedArray
-    // decodeTerrarium expects a genuine Uint8Array (syscall/js.CopyBytesToGo
-    // requires it) — this is a zero-copy view over the same bytes, not a
-    // Uint8ClampedArray, which is a distinct type despite the identical
-    // byte layout.
-    const rgba = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    const { data: rgba } = await self.HopPNG.read(blob);
     await self.__hopreachWasmReadyPromise;
     return self.__hopreachWasm.decodeTerrarium(rgba);
   }
@@ -75,6 +63,24 @@
     return elevBytes;
   }
 
+  // The shared repair starts at zoom 11. One level out, a tile with a needle in
+  // it is built again from the four repaired tiles beneath.
+  const COARSE = 10, NEEDLE_M = 170, NEEDLE_PX = 3;
+  function spiky(elevBytes) {
+    const h = new Float32Array(elevBytes.buffer, elevBytes.byteOffset, TILE_SIZE * TILE_SIZE), n = NEEDLE_PX, down = n * TILE_SIZE;
+    for (let y = n; y < TILE_SIZE - n; y++) for (let x = n; x < TILE_SIZE - n; x++) { const i = y * TILE_SIZE + x; if (h[i] - Math.max(h[i - n], h[i + n], h[i - down], h[i + down]) > NEEDLE_M) return true; }
+    return false;
+  }
+  async function fromFiner(elevBytes, tileURLBase, x, y) {
+    const out = new Float32Array(elevBytes.slice().buffer), half = TILE_SIZE / 2;
+    await Promise.all([0, 1, 2, 3].map(async (k) => {
+      const kx = k & 1, ky = k >> 1, b = await fetchTile(tileURLBase, COARSE + 1, x * 2 + kx, y * 2 + ky).catch(() => null); if (!b) return;
+      const f = new Float32Array(b.buffer, b.byteOffset, TILE_SIZE * TILE_SIZE);
+      for (let py = 0; py < half; py++) for (let px = 0; px < half; px++) { const i = py * 2 * TILE_SIZE + px * 2; out[(ky * half + py) * TILE_SIZE + kx * half + px] = (f[i] + f[i + 1] + f[i + TILE_SIZE] + f[i + TILE_SIZE + 1]) / 4; }
+    }));
+    return new Uint8Array(out.buffer);
+  }
+
   // Checks a tile's steep steps against the detailed tiles covering them, so
   // false hills are gone here too. Same rule as internal/demgrid's repair.go.
   async function repaired(elevBytes, tileURLBase, z, x, y) {
@@ -88,6 +94,7 @@
       }
     });
     let out = elevBytes;
+    if (z === COARSE && spiky(elevBytes)) return fromFiner(elevBytes, tileURLBase, x, y);
     for (const c of await Promise.all(checks)) {
       if (c) out = wasm.repairTile(out, z, c.p.x, c.p.y, c.fine);
     }
@@ -166,5 +173,5 @@
     return grid;
   }
 
-  self.Terrain = { buildLocalGrid, lonToTileX, latToTileY, TILE_SIZE };
+  self.Terrain = { buildLocalGrid, tile: fetchTile, lonToTileX, latToTileY, TILE_SIZE };
 })();

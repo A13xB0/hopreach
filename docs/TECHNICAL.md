@@ -138,6 +138,11 @@ live client-side computation. Checking more than one region overlays
 their tiles together, so real per-region reach can be visually compared,
 not just which markers are in each.
 
+Each raster is saved twice: as large images (`coverage-*.png`) and as map
+squares under `data/squares/<name>-<time>/`, listed in `meta.json` as `squares`.
+The squares let a page fetch only what is on screen. Every run writes a new
+folder and the newest two are kept.
+
 ## How the coverage estimate works
 
 This is real per-path terrain analysis, not a density heuristic:
@@ -151,6 +156,9 @@ This is real per-path terrain analysis, not a density heuristic:
    Tiles at zoom 11 and 12 have a few false hills and holes, so any very steep step
    is checked against zoom 13 and corrected where the two disagree. Real
    cliffs are in both, and stay.
+   The browser reads these files, and the coverage images, with its own PNG
+   reader (`public/png.js`). Some browsers add noise to pixels read through a
+   canvas, and one step in the wrong colour is a false 256 m hill.
    The sea comes as seabed depth in most places and 0 in others, so anything
    below sea level is raised to 0. That includes land below sea level.
 2. **Per-repeater siting.** Each repeater's transmit height = its ground
