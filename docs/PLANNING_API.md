@@ -64,6 +64,19 @@ Each of `sites` has `ground_m`, `covers_km2`, `adds_km2` (ground only this site
 covers), `adds` (a bit per cell), and its 12 best `links`. A link's `repeater`
 is an index into the repeaters you sent.
 
+Where the instance has [MeshMapper](https://meshmapper.net) results, each site
+also has `tests`, and the answer has a `tests` of its own with their `source`
+and `as_of` (Unix seconds). Without results both are left out.
+
+| Field | Meaning |
+|---|---|
+| `tried` | Squares this site would reach where someone has tested a radio. |
+| `failed` | Those where nothing came back. |
+| `likely_fixed` | How many of the failed ones this site would probably fix, going by how often the estimate has come true elsewhere. |
+
+Only tests on the map count, or inside the outline when there is one. They
+belong to MeshMapper's users, so say where they came from.
+
 ## `POST /plan-api/find`
 
 Finds the fewest new repeaters that join a place to a mesh.
@@ -107,7 +120,7 @@ the mesh.
   covered. 0 means they might just hear it. Links between repeaters never need it.
 
 `sites` come back in the order to build them, each `adds` counting only what the
-ones before it leave. A link's `repeater` past the end of your list is an
+ones before it leave, and so do its `tests`. A link's `repeater` past the end of your list is an
 earlier new site. `area` has `km2` and `homes` in `total`, covered `before`,
 covered now with nothing to spare (`faint`), and after each site (`steps`).
 

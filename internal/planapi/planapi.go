@@ -32,6 +32,7 @@ type Config struct {
 	DEMCacheDir string
 	DEMTileURL  string
 	AccessFile  string // roads, tracks and buildings; empty for none
+	TestsFile   string // measured.json, what people's radio tests found; empty for none
 }
 
 // Handler serves the planning API. It works on one request at a time, so a
@@ -53,6 +54,15 @@ func New(cfg Config) *Handler {
 		}
 	}
 	return h
+}
+
+// tests is read again for each question, since it changes a few times a day.
+func (h *Handler) tests(r *raster, a Area) *testMap {
+	t, err := readTests(h.cfg.TestsFile)
+	if err != nil {
+		log.Printf("planapi: answering without radio tests: %v", err)
+	}
+	return t.inside(r, a)
 }
 
 // Register mounts the routes on mux under [Prefix].

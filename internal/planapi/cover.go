@@ -25,6 +25,7 @@ type CoverAnswer struct {
 	Map   Map      `json:"map"`
 	Sites []Site   `json:"sites"`
 	Area  Progress `json:"area"`
+	Tests *Tested  `json:"tests,omitempty"`
 }
 
 func (q *CoverQuestion) check() error {
@@ -85,7 +86,8 @@ func (h *Handler) cover(ctx context.Context, q CoverQuestion) (CoverAnswer, erro
 		return CoverAnswer{}, err
 	}
 
-	out := CoverAnswer{Map: area.toMap(now), Sites: []Site{}, Area: *progress}
+	tests := h.tests(area, q.Area)
+	out := CoverAnswer{Map: area.toMap(now), Sites: []Site{}, Area: *progress, Tests: tests.source()}
 	mesh := append([]Place(nil), q.Repeaters...)
 	for reached := out.Area.Before; len(out.Sites) < q.Count && !q.enough(reached, out.Area.Total); {
 		best := fill.next(now, mesh)
@@ -94,6 +96,9 @@ func (h *Handler) cover(ctx context.Context, q CoverQuestion) (CoverAnswer, erro
 		}
 		site, would, err := h.describe(ctx, area, grid, hear, best.Place, now, mesh)
 		if err != nil {
+			return CoverAnswer{}, err
+		}
+		if site.Tests, tests, err = tests.reachedBy(ctx, grid, p, best.Place); err != nil {
 			return CoverAnswer{}, err
 		}
 		now = now.or(would)

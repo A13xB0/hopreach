@@ -28,6 +28,27 @@ type Cell struct {
 	Predicted int   // dB of margin in our estimate, or one of the values above
 }
 
+// Result is the best that has come of testing a square.
+type Result int
+
+const (
+	Failed Result = iota
+	Partly        // heard one way only
+	Worked
+)
+
+// Result reads the mask the way public/measured.js does.
+func (c Cell) Result() Result {
+	const bidir, tx, rx, disc, dead = 1, 2, 4, 8, 16
+	switch {
+	case c.Mask&(bidir|disc) != 0:
+		return Worked
+	case c.Mask&(tx|rx|dead) != 0:
+		return Partly
+	}
+	return Failed
+}
+
 // MarshalJSON writes [row, col, mask, count, snr, seen, predicted].
 func (c Cell) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]any{c.Row, c.Col, c.Mask, c.Count, c.SNR, c.Seen, c.Predicted})
